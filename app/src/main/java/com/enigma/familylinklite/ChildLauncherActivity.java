@@ -81,6 +81,7 @@ public class ChildLauncherActivity extends Activity {
         }
         root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         root.setPadding(UiFactory.dp(this, 12), UiFactory.dp(this, 38), UiFactory.dp(this, 12), UiFactory.dp(this, 18));
+        root.setBackgroundColor(UiFactory.bg(this));
 
         LinearLayout sidePane = root;
         LinearLayout drawerPane = root;
@@ -96,8 +97,8 @@ public class ChildLauncherActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(UiFactory.dp(this, 12), UiFactory.dp(this, 12), UiFactory.dp(this, 12), UiFactory.dp(this, 12));
-        header.setBackground(UiFactory.rounded(this, UiFactory.panel2(this), 18));
+        header.setPadding(UiFactory.dp(this, 14), UiFactory.dp(this, 10), UiFactory.dp(this, 14), UiFactory.dp(this, 12));
+        header.setBackground(UiFactory.rounded(this, UiFactory.panel(this), 20));
         sidePane.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wide ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, wide ? 1 : 0));
 
         LinearLayout top = new LinearLayout(this);
@@ -111,10 +112,10 @@ public class ChildLauncherActivity extends Activity {
 
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
-        TextView title = UiFactory.text(this, "Child apps", 24);
+        TextView title = UiFactory.text(this, "All apps", 24);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, 0, 0, 0);
-        countView = UiFactory.mutedText(this, "Loading apps", 13);
+        countView = UiFactory.mutedText(this, "Browse by category or search", 13);
         countView.setPadding(0, UiFactory.dp(this, 2), 0, 0);
         titleBox.addView(title);
         titleBox.addView(countView);
@@ -136,12 +137,6 @@ public class ChildLauncherActivity extends Activity {
         top.addView(home, hlp);
         header.addView(top);
 
-        statusPanel = new LinearLayout(this);
-        statusPanel.setOrientation(LinearLayout.VERTICAL);
-        statusPanel.setPadding(0, UiFactory.dp(this, 8), 0, UiFactory.dp(this, 2));
-        header.addView(statusPanel);
-        renderStatusPanel();
-
         searchBox = UiFactory.oneLine(this, "Search apps");
         searchBox.setSingleLine(true);
         searchBox.setTextSize(15);
@@ -151,24 +146,7 @@ public class ChildLauncherActivity extends Activity {
         slp.setMargins(0, UiFactory.dp(this, 12), 0, 0);
         header.addView(searchBox, slp);
 
-        TextView desktopLabel = UiFactory.mutedText(this, "Desktop", 12);
-        desktopLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        desktopLabel.setPadding(0, UiFactory.dp(this, 10), 0, UiFactory.dp(this, 4));
-        header.addView(desktopLabel);
-
-        LinearLayout shortcuts = new LinearLayout(this);
-        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
-        ButtonLike dashboard = new ButtonLike("Parental-Link", "ic_menu_dashboard", "dashboard");
-        ButtonLike chat = new ButtonLike("Chat", "ic_proto_chat", "chat");
-        shortcuts.addView(shortcut(dashboard), new LinearLayout.LayoutParams(0, UiFactory.dp(this, 44), 1));
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(UiFactory.dp(this, 8), 1);
-        View spacer = new View(this);
-        shortcuts.addView(spacer, gap);
-        shortcuts.addView(shortcut(chat), new LinearLayout.LayoutParams(0, UiFactory.dp(this, 44), 1));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(this, 44));
-        header.addView(shortcuts, clp);
-
-        TextView foldersLabel = UiFactory.mutedText(this, "Folders", 12);
+        TextView foldersLabel = UiFactory.mutedText(this, "Categories", 12);
         foldersLabel.setTypeface(Typeface.DEFAULT_BOLD);
         foldersLabel.setPadding(0, UiFactory.dp(this, 10), 0, UiFactory.dp(this, 4));
         header.addView(foldersLabel);
@@ -183,26 +161,23 @@ public class ChildLauncherActivity extends Activity {
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         TextView sort = controlChip("Sort: Name");
-        TextView view = controlChip("View: List");
+        TextView view = controlChip("View: " + (compactRows ? "Compact" : "List"));
         controls.addView(sort, new LinearLayout.LayoutParams(0, UiFactory.dp(this, 40), 1));
         View controlGap = new View(this);
         controls.addView(controlGap, new LinearLayout.LayoutParams(UiFactory.dp(this, 8), 1));
         controls.addView(view, new LinearLayout.LayoutParams(0, UiFactory.dp(this, 40), 1));
         header.addView(controls);
 
-        TextView drawerLabel = UiFactory.mutedText(this, "App drawer", 12);
-        drawerLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        drawerLabel.setPadding(UiFactory.dp(this, 4), UiFactory.dp(this, 10), 0, 0);
-        drawerPane.addView(drawerLabel);
-
         ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setBackgroundColor(UiFactory.bg(this));
+        scroll.setFillViewport(true);
+        scroll.setBackground(UiFactory.rounded(this, UiFactory.panel2(this), 20));
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        scrollLp.topMargin = UiFactory.dp(this, 10);
         appList = new LinearLayout(this);
         appList.setOrientation(LinearLayout.VERTICAL);
         appList.setPadding(0, UiFactory.dp(this, 10), 0, UiFactory.dp(this, 16));
         scroll.addView(appList);
-        drawerPane.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        drawerPane.addView(scroll, scrollLp);
 
         refresh.setOnClickListener(v -> renderApps());
         home.setOnClickListener(v -> closeDrawer());

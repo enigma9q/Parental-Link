@@ -1,6 +1,7 @@
 package com.enigma.familylinklite;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.enigma.familylinklite.services.ChildServerService;
@@ -181,6 +183,54 @@ public class AttentionActivity extends Activity {
             ask.setEnabled(false);
             ask.setText(getString(R.string.request_sent));
         });
+
+        if (isDeviceLockScreen()) addParentUnlockButton(root);
+    }
+
+    /** Lets a parent who is physically with the child device end its active lock. */
+    void addParentUnlockButton(LinearLayout root) {
+        Button unlock = new Button(this);
+        unlock.setAllCaps(false);
+        unlock.setText("Parent unlock");
+        unlock.setTextSize(16);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 12;
+        root.addView(unlock, params);
+        unlock.setOnClickListener(v -> promptForParentUnlock());
+    }
+
+    void promptForParentUnlock() {
+        String password = getSharedPreferences("p", 0).getString("parentPassword", "");
+        if (password.length() == 0) return;
+
+        EditText input = new EditText(this);
+        input.setHint("Parent master password");
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this)
+                .setTitle("Parent unlock")
+                .setMessage("Enter the parent master password to end this local lock.")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Unlock", (dialog, which) -> {
+                    if (!password.equals(input.getText().toString().trim())) return;
+                    getSharedPreferences("rules", 0).edit()
+                            .remove("lock_until")
+                            .remove("lock_mode")
+                            .remove("last_unlock_request")
+                            .remove("last_unlock_reason")
+                            .remove("ask_parent_snooze_until")
+                            .apply();
+                    sendBroadcast(new Intent("com.enigma.familylinklite.CLOSE_ATTENTION"));
+                    showUnlockedAndReturnHome();
+                })
+                .show();
+    }
+
+    boolean isDeviceLockScreen() {
+        String mode = getSharedPreferences("rules", 0).getString("lock_mode", "");
+        return "timeout".equals(mode) || "disable".equals(mode);
     }
 
     String iconFor(String title) {
