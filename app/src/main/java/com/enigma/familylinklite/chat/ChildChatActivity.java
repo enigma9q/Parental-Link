@@ -27,10 +27,24 @@ public class ChildChatActivity extends Activity {
         LinearLayout shell = UiFactory.attachFixedRoot(this);
         UiFactory.addTopBar(this, shell, getSharedPreferences("p", 0), v -> finish(), null, "Chat");
 
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setPadding(0, UiFactory.dp(this, 4), 0, UiFactory.dp(this, 4));
+
         TextView title = UiFactory.text(this, "Chat with " + parent, 18);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        title.setPadding(0, UiFactory.dp(this, 6), 0, UiFactory.dp(this, 4));
-        shell.addView(title);
+        title.setPadding(0, 0, UiFactory.dp(this, 6), 0);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        Button reqBtn = UiFactory.button(this, "🔔 Requests");
+        reqBtn.setTextSize(12);
+        reqBtn.setPadding(UiFactory.dp(this, 10), 0, UiFactory.dp(this, 10), 0);
+        reqBtn.setOnClickListener(v -> {
+            startActivity(new android.content.Intent(this, com.enigma.familylinklite.MainActivity.class).putExtra("open", "child_requests"));
+        });
+        titleRow.addView(reqBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(this, 40)));
+        shell.addView(titleRow);
 
         ScrollView scroll = new ScrollView(this);
         history = new LinearLayout(this);
@@ -49,11 +63,11 @@ public class ChildChatActivity extends Activity {
                 {"yes", "Yes"},
                 {"clock", "In 5"},
                 {"no", "No"},
+                {"clock", "Need more time"},
                 {"food", "I am hungry"},
                 {"phone", "Call me"},
                 {"help", "I need help"},
-                {"yes", "I finished"},
-                {"chat", "Sorry"}
+                {"yes", "I finished"}
         };
         for (String[] m : messages) {
             Button button = UiFactory.button(this, m[1]);
@@ -83,7 +97,11 @@ public class ChildChatActivity extends Activity {
     }
 
     View messageRow(String line) {
-        boolean child = line.contains("  Child:");
+        ChatStore.Message msg = ChatStore.parse(line);
+        boolean child = msg != null && "Child".equalsIgnoreCase(msg.sender);
+        String stamp = msg != null ? msg.time : "--:--";
+        String cleanMsg = msg != null ? msg.text : line;
+
         LinearLayout row = new LinearLayout(this);
         row.setGravity(child ? Gravity.RIGHT : Gravity.LEFT);
         row.setPadding(0, UiFactory.dp(this, 3), 0, UiFactory.dp(this, 3));
@@ -94,7 +112,7 @@ public class ChildChatActivity extends Activity {
         bubble.setPadding(UiFactory.dp(this, 12), UiFactory.dp(this, 8), UiFactory.dp(this, 8), UiFactory.dp(this, 8));
         bubble.setBackground(UiFactory.actionShape(this, child ? UiFactory.panel2(this) : UiFactory.panel(this), 12, UiFactory.border(this)));
 
-        TextView text = UiFactory.text(this, cleanLine(line), 14);
+        TextView text = UiFactory.text(this, (child ? "" : ("Parent (" + stamp + "): ")) + cleanMsg, 14);
         text.setPadding(0, 0, UiFactory.dp(this, 8), 0);
         bubble.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
@@ -110,10 +128,6 @@ public class ChildChatActivity extends Activity {
         return row;
     }
 
-    String cleanLine(String line) {
-        return line.replace("  seen", "").replace("  sent", "").replace("  reply", "").replace("  quick", "").replace("  quick_action", "");
-    }
-
     void chooseAction(String line) {
         String[] choices = {"Reply OK", "Ask for 5 minutes", "Mark as read"};
         new AlertDialog.Builder(this).setTitle("Message action").setItems(choices, (d, which) -> {
@@ -126,7 +140,9 @@ public class ChildChatActivity extends Activity {
     void sendToParent(String text) {
         String t = ChatStore.now();
         SharedPreferences.Editor ed = getSharedPreferences("p", 0).edit();
-        ed.putString("lastChildChatSent", text + " at " + t).apply();
+        ed.putString("lastChildChatReply", text);
+        ed.putString("lastChildChatSent", text + " at " + t);
+        ed.apply();
         ChatStore.append(this, "Child", text, "sent");
         Toast.makeText(this, "Saved for parent", Toast.LENGTH_SHORT).show();
         renderHistory();

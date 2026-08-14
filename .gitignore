@@ -1,8 +1,24 @@
+# Gradle & Build caches
 .gradle/
 build/
 app/build/
+**/build/
+*.class
 
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+.cxx/
+captures/
+.externalNativeBuild/
+
+# Local configuration & machine-specific properties
 local.properties
 keystore.properties
 
-.idea/
+# Reference / Scratch
+reference/
+
+# OS Specific
+.DS_Store
+Thumbs.db

@@ -23,7 +23,7 @@
         <activity android:name=".chat.ChildChatActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".chat.QuickChatOverlayActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name=".audio.ChildAudioMessageActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".ChildLauncherActivity" android:exported="true" android:screenOrientation="portrait" android:resizeableActivity="false" android:lockTaskMode="if_whitelisted">
+        <activity android:name=".ChildLauncherActivity" android:exported="true" android:screenOrientation="portrait" android:resizeableActivity="false" android:lockTaskMode="if_whitelisted" android:launchMode="singleTask" android:stateNotNeeded="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />

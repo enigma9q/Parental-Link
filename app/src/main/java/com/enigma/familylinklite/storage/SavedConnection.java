@@ -46,4 +46,22 @@ public final class SavedConnection {
     public void saveChildIp(String ip) {
         prefs.edit().putString("childIp", ip).apply();
     }
+
+    public void forgetChild() {
+        prefs.edit()
+                .remove("childIp")
+                .remove("parentKey")
+                .remove("childNickname")
+                .remove("childIcon")
+                .remove("remoteVersion")
+                .remove("remoteProtocol")
+                .remove("remotePermissions")
+                .remove("lastStatusMs")
+                .remove("pairingMismatch")
+                .remove("pairingMismatchMessage")
+                .remove("childUnlockRequestPending")
+                .remove("lastParentChat")
+                .remove("lastQuickChildStatus")
+                .apply();
+    }
 }

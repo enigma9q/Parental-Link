@@ -17,8 +17,8 @@ import java.text.*;import java.util.*;
 public class BlockAccessibilityService extends AccessibilityService{
     Handler h=new Handler(Looper.getMainLooper());
     long lastSplitCollapseAt=0;
-    Runnable timeoutCheck=new Runnable(){public void run(){enforceTimeout();enforceVisibleBlockedApps();h.postDelayed(this,700);}};
-    public void onServiceConnected(){super.onServiceConnected();h.post(timeoutCheck);notifySmall("Accessibility blocking active","Parental-Link can now cover blocked apps.");}
+    Runnable timeoutCheck=new Runnable(){public void run(){enforceTimeout();enforceVisibleBlockedApps();h.postDelayed(this,300);}};
+    public void onServiceConnected(){super.onServiceConnected();h.post(timeoutCheck);notifySmall("Accessibility blocking active","Parental-Link can now cover blocked apps and pop-up windows.");}
     public void onDestroy(){h.removeCallbacksAndMessages(null);super.onDestroy();}
     public void onInterrupt(){}
     public void onAccessibilityEvent(AccessibilityEvent e){
@@ -29,20 +29,43 @@ public class BlockAccessibilityService extends AccessibilityService{
         if(pkg.equals(getPackageName()))return;
         long now=System.currentTimeMillis();
         long lockUntil=getSharedPreferences("rules",0).getLong("lock_until",0);
-        if(lockUntil>now){rememberReturnPackage(pkg);showLimitationScreen(lockUntil);return;}
+        if(lockUntil>now){
+            rememberReturnPackage(pkg);
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            showLimitationScreen(lockUntil);
+            return;
+        }
         long until=getSharedPreferences("rules",0).getLong("blocked_until_"+pkg,0);
-        if(until>now){showBlockedAppScreen(pkg,until);}
+        if(until>now){
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            showBlockedAppScreen(pkg,until);
+        }
         enforceVisibleBlockedApps();
     }
-    void enforceTimeout(){long until=getSharedPreferences("rules",0).getLong("lock_until",0);if(until>System.currentTimeMillis()){collapseSplitScreenIfNeeded();showLimitationScreen(until);}}
+    void enforceTimeout(){
+        long until=getSharedPreferences("rules",0).getLong("lock_until",0);
+        if(until>System.currentTimeMillis()){
+            collapsePopupsAndSplitScreen();
+            showLimitationScreen(until);
+        }
+    }
     void enforceVisibleBlockedApps(){
         long now=System.currentTimeMillis();
         if(Build.VERSION.SDK_INT<21)return;
         try{
             List<AccessibilityWindowInfo> windows=getWindows();
             if(windows==null)return;
-            if(getSharedPreferences("rules",0).getLong("lock_until",0)>now){
-                collapseSplitScreenIfNeeded(windows);
+            long lockUntil=getSharedPreferences("rules",0).getLong("lock_until",0);
+            if(lockUntil>now){
+                for(AccessibilityWindowInfo w:windows){
+                    if(w==null)continue;
+                    String pkg=packageFromNode(w.getRoot());
+                    if(pkg.length()>0&&!pkg.equals(getPackageName())&&!isSystemUiOrInput(pkg)){
+                        collapsePopupsAndSplitScreen();
+                        showLimitationScreen(lockUntil);
+                        return;
+                    }
+                }
                 return;
             }
             for(AccessibilityWindowInfo w:windows){
@@ -51,20 +74,26 @@ public class BlockAccessibilityService extends AccessibilityService{
                 String pkg=packageFromNode(root);
                 if(pkg.length()>0&&!pkg.equals(getPackageName())){
                     long until=getSharedPreferences("rules",0).getLong("blocked_until_"+pkg,0);
-                    if(until>now){showBlockedAppScreen(pkg,until);return;}
+                    if(until>now){
+                        performGlobalAction(GLOBAL_ACTION_HOME);
+                        showBlockedAppScreen(pkg,until);
+                        return;
+                    }
                 }
             }
         }catch(Exception ignored){}
     }
-    void collapseSplitScreenIfNeeded(){try{if(Build.VERSION.SDK_INT>=21)collapseSplitScreenIfNeeded(getWindows());}catch(Exception ignored){}}
-    void collapseSplitScreenIfNeeded(List<AccessibilityWindowInfo> windows){
+    boolean isSystemUiOrInput(String pkg){
+        if(pkg==null)return true;
+        String p=pkg.toLowerCase(Locale.US);
+        return p.contains("systemui")||p.contains("inputmethod")||p.contains("keyboard")||p.contains("nexuslauncher")||p.contains("launcher");
+    }
+    void collapsePopupsAndSplitScreen(){
         try{
-            if(windows==null||windows.size()<2)return;
             long now=System.currentTimeMillis();
-            if(now-lastSplitCollapseAt<1800)return;
+            if(now-lastSplitCollapseAt<1200)return;
             lastSplitCollapseAt=now;
             performGlobalAction(GLOBAL_ACTION_HOME);
-            notifySmall("Split screen blocked","Parental-Link returned to the lock screen.");
         }catch(Exception ignored){}
     }
     String packageFromNode(AccessibilityNodeInfo node){
@@ -90,7 +119,7 @@ public class BlockAccessibilityService extends AccessibilityService{
     void showBlockingScreen(long until,String title,String text,String reason){
         long now=System.currentTimeMillis();
         long last=getSharedPreferences("rules",0).getLong("last_blocking_screen_launch_"+reason,0);
-        if(now-last<700)return;
+        if(now-last<400)return;
         getSharedPreferences("rules",0).edit().putLong("last_blocking_screen_launch_"+reason,now).apply();
         try{
             Intent i=new Intent(this, AttentionActivity.class);

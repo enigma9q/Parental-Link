@@ -101,10 +101,6 @@ public class AttentionActivity extends Activity {
         root.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView msg = new TextView(this);
-        msg.setText(text);
-        msg.setTextSize(20);
-        msg.setTextColor(Color.BLACK);
-        msg.setGravity(Gravity.CENTER);
         msg.setPadding(0, 18, 0, 18);
         root.addView(msg, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -133,7 +129,14 @@ public class AttentionActivity extends Activity {
 
     void updateCountdown() {
         if (countdownView == null || closing) return;
-        long remaining = getSharedPreferences("rules", 0).getLong("lock_until", 0) - System.currentTimeMillis();
+        long remaining = 0;
+        String reason = getIntent().getStringExtra("reason");
+        if (reason != null && reason.startsWith("blocked_")) {
+            String pkg = reason.substring(8);
+            remaining = getSharedPreferences("rules", 0).getLong("blocked_until_" + pkg, 0) - System.currentTimeMillis();
+        } else {
+            remaining = getSharedPreferences("rules", 0).getLong("lock_until", 0) - System.currentTimeMillis();
+        }
         if (remaining <= 0) {
             showUnlockedAndReturnHome();
             return;
@@ -149,7 +152,8 @@ public class AttentionActivity extends Activity {
 
     boolean isTimeoutScreen(String title) {
         String s = title == null ? "" : title.toLowerCase(java.util.Locale.US);
-        return s.contains("timeout");
+        String reason = getIntent().getStringExtra("reason");
+        return s.contains("timeout") || s.contains("blocked") || (reason != null && reason.startsWith("blocked_"));
     }
 
     void addBlockingControls(LinearLayout root, String title) {
@@ -236,12 +240,11 @@ public class AttentionActivity extends Activity {
     String iconFor(String title) {
         String s = title == null ? "" : title.toLowerCase(java.util.Locale.US);
         if (s.contains("ping")) return "\uD83D\uDCE2";
-        if (s.contains("timeout")) return "\u23F1";
+        if (s.contains("timeout") || s.contains("blocked") || s.contains("limit")) return "\u23F3";
         if (s.contains("disabled")) return "\uD83D\uDD12";
-        if (s.contains("blocked")) return "\uD83D\uDEAB";
         if (s.contains("call")) return "\uD83D\uDCDE";
         if (s.contains("message") || s.contains("chat")) return "\uD83D\uDCAC";
-        return "\u2139\uFE0F";
+        return "\u23F3";
     }
 
     void showUnlockedAndReturnHome() {
@@ -351,18 +354,18 @@ public class AttentionActivity extends Activity {
 
     protected void onPause() {
         super.onPause();
-        scheduleRefocus(180);
+        scheduleRefocus(50);
     }
 
     protected void onStop() {
         super.onStop();
-        scheduleRefocus(350);
+        scheduleRefocus(50);
     }
 
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) keepFrontVisuals();
-        else scheduleRefocus(250);
+        else scheduleRefocus(50);
         if (blockingInSplitScreen()) collapseSplitScreenAndRefocus();
     }
 
@@ -374,6 +377,7 @@ public class AttentionActivity extends Activity {
     boolean blockingInSplitScreen() {
         return Build.VERSION.SDK_INT >= 24 && blocking && !closing && activeChildLock() && isInMultiWindowMode();
     }
+
     void collapseSplitScreenAndRefocus() {
         long now = System.currentTimeMillis();
         if (now - lastSplitHomeAt > 1500) {
@@ -385,7 +389,7 @@ public class AttentionActivity extends Activity {
                 startActivity(home);
             } catch (Exception ignored) {}
         }
-        scheduleRefocus(80);
+        scheduleRefocus(50);
     }
 
     public void onBackPressed() {
