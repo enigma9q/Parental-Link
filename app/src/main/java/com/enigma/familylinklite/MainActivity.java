@@ -5,6 +5,7 @@ import android.app.*;
 import android.app.admin.DevicePolicyManager;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.*;
 import android.media.*;
 import android.net.*;
@@ -156,6 +157,11 @@ public class MainActivity extends Activity {
                 showJavaDashboardPrototype();
             }
         } else if(role.equals("child")){
+            if(p.getBoolean("setupCompleted",false)||p.getBoolean("childConnected",false)||p.getBoolean("childLinked",false)){
+                startActivity(new Intent(this,ChildLauncherActivity.class));
+                finish();
+                return;
+            }
             showChild();
         } else {
             showStart();
@@ -1248,6 +1254,7 @@ public class MainActivity extends Activity {
         sub.setPadding(0,0,0,UiFactory.dp(this,14));
         root.addView(sub);
         if(isChild){
+            root.addView(SetupWizard.createPermissionItem(this,"Default Home Launcher","Set Parental-Link as default launcher to supervise child device",isDefaultLauncher(),true,this::openHomeLauncherSettings));
             root.addView(SetupWizard.createPermissionItem(this,"Device Administrator","Screen lock, tamper protection & kiosk control",isDeviceAdminActive(),true,()->startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,new ComponentName(this,AdminReceiver.class)))));
             root.addView(SetupWizard.createPermissionItem(this,"Usage Access","Track daily screen time & limit individual apps",hasUsageAccess(),true,()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))));
             root.addView(SetupWizard.createPermissionItem(this,"Accessibility Service","Enforce instant app blocking and protection",isAccessibilityEnabled(),true,()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
@@ -1255,14 +1262,15 @@ public class MainActivity extends Activity {
             root.addView(SetupWizard.createPermissionItem(this,"Notifications","Receive instant chat messages & parental alerts",hasNotificationPermission(),true,()->{if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);else toast("Notifications already allowed");}));
             root.addView(SetupWizard.createPermissionItem(this,"Battery Optimization","Keep protection service running reliably in background",isBatteryUnrestricted(),true,this::openBatteryPermissionSettings));
             root.addView(SetupWizard.createPermissionItem(this,"Camera & Microphone","Optional: voice messages and video calls to parent",hasCameraPermission()&&hasMicrophonePermission(),false,()->{if(Build.VERSION.SDK_INT>=23)requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},8);}));
-            Button finish=UiFactory.primaryButton(this,"Complete Setup & Open Child Home");
+            Button finish=UiFactory.primaryButton(this,"Complete Setup & Open Child Launcher");
             LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,50));
             flp.setMargins(0,UiFactory.dp(this,12),0,UiFactory.dp(this,16));
             root.addView(finish,flp);
             finish.setOnClickListener(v->{
                 p.edit().putBoolean("setupCompleted",true).apply();
                 toast("Setup completed successfully!");
-                showChild();
+                startActivity(new Intent(this,ChildLauncherActivity.class));
+                finish();
             });
         }else{
             root.addView(SetupWizard.createPermissionItem(this,"Notifications","Receive child requests, chat replies, and system alerts",hasNotificationPermission(),true,()->{if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);else toast("Notifications already allowed");}));
@@ -1298,11 +1306,17 @@ public class MainActivity extends Activity {
     void authoriseChildRemovalNow(){try{String id=getSharedPreferences("p",0).getString("localDeviceId",java.util.UUID.randomUUID().toString());getSharedPreferences("rules",0).edit().clear().apply();getSharedPreferences("p",0).edit().clear().putString("localDeviceId",id).putString("role","child").apply();toast("Parental-Link monitoring removed");addLog("Child authorised parental link removal");showChild();}catch(Exception ex){toast("Could not remove monitoring");}}
 
     void showChild(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        if(p.getBoolean("setupCompleted",false)||(p.getBoolean("childConnected",false)&&!p.getBoolean("childRemovalPending",false))){
+            startActivity(new Intent(this,ChildLauncherActivity.class));
+            finish();
+            return;
+        }
         childSettingsSessionUnlocked = false;
         base("");
         currentScreen="child";
         listenChildDashboardEvents();
-        if(getSharedPreferences("p",0).getBoolean("childRemovalPending",false)){
+        if(p.getBoolean("childRemovalPending",false)){
             showChildRemovalAuthorisationScreen();
             return;
         }
@@ -1312,7 +1326,6 @@ public class MainActivity extends Activity {
         childEdit.apply();
         startChildService();
         ensureChildKeepAliveAccess();
-        SharedPreferences p=getSharedPreferences("p",0);
         boolean connected=p.getBoolean("childConnected",false)||p.getBoolean("childLinked",false)||p.getBoolean("childRemovalPending",false);
         if(!connected&&!p.getBoolean("setupCompleted",false)){
             SetupWizard.renderStepHeader(this,root,2,"Ready for Parent Connection");
@@ -3065,7 +3078,48 @@ public class MainActivity extends Activity {
     String permissionLabel(String key){if("admin".equals(key))return "Device admin";if("usage".equals(key))return "App usage access";if("accessibility".equals(key))return "Accessibility";if("notifications".equals(key))return "Notifications";if("camera".equals(key))return "Camera";if("microphone".equals(key))return "Microphone";if("overlay".equals(key))return "Draw over apps";if("dndPolicy".equals(key))return "Do Not Disturb access";if("battery".equals(key))return "Battery unrestricted";return key;}
     String permissionHelp(String key){if("admin".equals(key))return "Screen lock";if("usage".equals(key))return "Current app, most used apps";if("accessibility".equals(key))return "Blocking apps";if("notifications".equals(key))return "Alerts";if("camera".equals(key))return "QR pairing and future visual checks";if("microphone".equals(key))return "Chat audio and future voice checks";if("overlay".equals(key))return "Prompts";if("dndPolicy".equals(key))return "Ping during DND";if("battery".equals(key))return "Background service";return "";}
     void showVersionScreen(){showSettingsScreen();}
-    boolean childLocalPermissionsOk(){return isDeviceAdminActive()&&hasUsageAccess()&&isAccessibilityEnabled()&&hasNotificationPermission()&&hasCameraPermission()&&hasMicrophonePermission()&&hasOverlayPermission()&&hasNotificationPolicyAccess()&&isBatteryUnrestricted();}
+    boolean isDefaultLauncher(){
+        try{
+            Intent intent=new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo resolveInfo=getPackageManager().resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
+            if(resolveInfo!=null&&resolveInfo.activityInfo!=null){
+                return getPackageName().equals(resolveInfo.activityInfo.packageName);
+            }
+        }catch(Exception ignored){}
+        return false;
+    }
+
+    void openHomeLauncherSettings(){
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            try{
+                android.app.role.RoleManager roleManager=(android.app.role.RoleManager)getSystemService(ROLE_SERVICE);
+                if(roleManager!=null&&roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)){
+                    if(!roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)){
+                        Intent intent=roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME);
+                        startActivity(intent);
+                        return;
+                    }
+                }
+            }catch(Exception ignored){}
+        }
+        try{
+            Intent intent=new Intent(Settings.ACTION_HOME_SETTINGS);
+            startActivity(intent);
+        }catch(Exception e){
+            try{
+                Intent intent=new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
+                startActivity(intent);
+            }catch(Exception e2){
+                Intent intent=new Intent(Intent.ACTION_MAIN);
+                intent.addCategory(Intent.CATEGORY_HOME);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+            }
+        }
+    }
+
+    boolean childLocalPermissionsOk(){return isDefaultLauncher()&&isDeviceAdminActive()&&hasUsageAccess()&&isAccessibilityEnabled()&&hasNotificationPermission()&&hasCameraPermission()&&hasMicrophonePermission()&&hasOverlayPermission()&&hasNotificationPolicyAccess()&&isBatteryUnrestricted();}
     boolean hasNotificationPermission(){try{return Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;}catch(Exception e){return false;}}
     boolean hasCameraPermission(){try{return Build.VERSION.SDK_INT<23||checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}catch(Exception e){return false;}}
     boolean hasMicrophonePermission(){try{return Build.VERSION.SDK_INT<23||checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}catch(Exception e){return false;}}
@@ -3074,7 +3128,7 @@ public class MainActivity extends Activity {
     boolean isBatteryUnrestricted(){try{PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);return pm!=null&&pm.isIgnoringBatteryOptimizations(getPackageName());}catch(Exception e){return false;}}
     void openOverlayPermissionSettings(){Intent i=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()));try{startActivity(i);}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));}catch(Exception ignored){startActivity(new Intent(Settings.ACTION_SETTINGS));}}}
     void openBatteryPermissionSettings(){try{if(Build.VERSION.SDK_INT>=23&&!isBatteryUnrestricted()){Intent i=new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName()));startActivity(i);return;}}catch(Exception ignored){}try{startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
-    String childLocalPermissionSummary(){return "admin="+isDeviceAdminActive()+", usage="+hasUsageAccess()+", accessibility="+isAccessibilityEnabled()+", notifications="+hasNotificationPermission()+", camera="+hasCameraPermission()+", microphone="+hasMicrophonePermission()+", overlay="+hasOverlayPermission()+", dndPolicy="+hasNotificationPolicyAccess()+", battery="+isBatteryUnrestricted();}
+    String childLocalPermissionSummary(){return "launcher="+isDefaultLauncher()+", admin="+isDeviceAdminActive()+", usage="+hasUsageAccess()+", accessibility="+isAccessibilityEnabled()+", notifications="+hasNotificationPermission()+", camera="+hasCameraPermission()+", microphone="+hasMicrophonePermission()+", overlay="+hasOverlayPermission()+", dndPolicy="+hasNotificationPolicyAccess()+", battery="+isBatteryUnrestricted();}
 
     void showChildSettingsGate(){
         if(childSettingsSessionUnlocked){
@@ -3138,6 +3192,7 @@ public class MainActivity extends Activity {
         permSub.setPadding(0, 0, 0, UiFactory.dp(this, 8));
         permCard.addView(permSub);
 
+        addPermissionRowToCard(permCard, "Default Home Launcher", isDefaultLauncher(), v->openHomeLauncherSettings());
         addPermissionRowToCard(permCard, tr(R.string.device_administrator), isDeviceAdminActive(), v->startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,new ComponentName(this,AdminReceiver.class))));
         addPermissionRowToCard(permCard, tr(R.string.usage_access), hasUsageAccess(), v->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
         addPermissionRowToCard(permCard, tr(R.string.accessibility_service), isAccessibilityEnabled(), v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));

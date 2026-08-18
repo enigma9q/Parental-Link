@@ -3,6 +3,7 @@ package com.enigma.familylinklite;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.admin.DevicePolicyManager;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -20,6 +21,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.DragEvent;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -61,6 +63,7 @@ public class ChildLauncherActivity extends Activity {
     private TextView desktopIconView;
     private LinearLayout desktopStatusContainer;
     private TextView desktopStatusBadge;
+    private LinearLayout desktopRemoveBar;
     private GridLayout desktopAppsGrid;
     private LinearLayout desktopDockCard;
     private ScrollView desktopScrollView;
@@ -252,6 +255,61 @@ public class ChildLauncherActivity extends Activity {
         headerCard.addView(desktopDateView);
 
         desktop.addView(headerCard);
+
+        // Remove Drop Bar (Appears when dragging an app)
+        desktopRemoveBar = new LinearLayout(this);
+        desktopRemoveBar.setOrientation(LinearLayout.HORIZONTAL);
+        desktopRemoveBar.setGravity(Gravity.CENTER);
+        desktopRemoveBar.setPadding(UiFactory.dp(this, 14), UiFactory.dp(this, 8), UiFactory.dp(this, 14), UiFactory.dp(this, 8));
+        desktopRemoveBar.setBackground(lightCardShape(16, Color.argb(230, 239, 68, 68), Color.rgb(220, 38, 38)));
+        desktopRemoveBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.setMargins(0, UiFactory.dp(this, 8), 0, 0);
+        desktopRemoveBar.setLayoutParams(rlp);
+
+        TextView trashIcon = new TextView(this);
+        trashIcon.setText("\uD83D\uDDD1\uFE0F  Drop here to remove from Home Screen");
+        trashIcon.setTextColor(Color.WHITE);
+        trashIcon.setTextSize(13);
+        trashIcon.setTypeface(Typeface.DEFAULT_BOLD);
+        trashIcon.setGravity(Gravity.CENTER);
+        desktopRemoveBar.addView(trashIcon);
+
+        desktopRemoveBar.setOnDragListener((v, event) -> {
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED:
+                    return true;
+                case DragEvent.ACTION_DRAG_ENTERED:
+                    desktopRemoveBar.setScaleX(1.03f);
+                    desktopRemoveBar.setScaleY(1.03f);
+                    return true;
+                case DragEvent.ACTION_DRAG_EXITED:
+                    desktopRemoveBar.setScaleX(1.0f);
+                    desktopRemoveBar.setScaleY(1.0f);
+                    return true;
+                case DragEvent.ACTION_DROP:
+                    int fromIndex = -1;
+                    if (event.getLocalState() instanceof Integer) {
+                        fromIndex = (Integer) event.getLocalState();
+                    } else if (event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                        try {
+                            fromIndex = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString());
+                        } catch (Exception ignored) {}
+                    }
+                    if (fromIndex >= 0) {
+                        removeDesktopAppAtCell(fromIndex);
+                    }
+                    return true;
+                case DragEvent.ACTION_DRAG_ENDED:
+                    desktopRemoveBar.setVisibility(View.GONE);
+                    desktopRemoveBar.setScaleX(1.0f);
+                    desktopRemoveBar.setScaleY(1.0f);
+                    return true;
+            }
+            return false;
+        });
+
+        desktop.addView(desktopRemoveBar);
 
         // Apps Grid in Desktop (Pinned Apps)
         desktopScrollView = new ScrollView(this);
@@ -457,69 +515,99 @@ public class ChildLauncherActivity extends Activity {
         filterDrawerApps(drawerSearchInput != null ? drawerSearchInput.getText().toString() : "");
     }
 
+    private int getGridColumns() {
+        return isWideLandscape() ? 6 : 4;
+    }
+
+    private int getGridRows() {
+        return isWideLandscape() ? 4 : 5;
+    }
+
+    private int getTotalGridCells() {
+        return getGridColumns() * getGridRows();
+    }
+
     private void refreshDesktopApps() {
         if (desktopAppsGrid == null) return;
         desktopAppsGrid.removeAllViews();
 
-        ArrayList<String> desktopPkgs = getDesktopApps();
-        ArrayList<AppItem> pinnedItems = new ArrayList<>();
-        for (String pkg : desktopPkgs) {
-            AppItem it = findAppByPackage(pkg);
-            if (it != null) pinnedItems.add(it);
-        }
+        int cols = getGridColumns();
+        int rows = getGridRows();
+        int total = cols * rows;
+        desktopAppsGrid.setColumnCount(cols);
+        desktopAppsGrid.setRowCount(rows);
 
-        if (pinnedItems.isEmpty()) {
-            LinearLayout emptyBox = new LinearLayout(this);
-            emptyBox.setOrientation(LinearLayout.VERTICAL);
-            emptyBox.setGravity(Gravity.CENTER);
-            emptyBox.setPadding(UiFactory.dp(this, 20), UiFactory.dp(this, 28), UiFactory.dp(this, 20), UiFactory.dp(this, 28));
-            emptyBox.setBackground(translucentCardShape(16, Color.argb(160, 255, 255, 255), Color.argb(60, 255, 255, 255)));
+        ArrayList<String> grid = getDesktopGrid();
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int gridPadding = UiFactory.dp(this, 32);
+        int cellWidth = Math.max(UiFactory.dp(this, 70), (screenWidth - gridPadding) / cols);
+        int cellHeight = UiFactory.dp(this, 88);
 
-            TextView iconHint = new TextView(this);
-            iconHint.setText("\u2B21");
-            iconHint.setTextSize(28);
-            iconHint.setTextColor(Color.rgb(100, 116, 139));
-            iconHint.setGravity(Gravity.CENTER);
-            emptyBox.addView(iconHint);
+        for (int i = 0; i < total; i++) {
+            final int cellIndex = i;
+            String pkg = i < grid.size() ? grid.get(i) : "";
+            AppItem item = pkg.length() > 0 ? findAppByPackage(pkg) : null;
 
-            TextView empty = new TextView(this);
-            empty.setText("No apps pinned to desktop yet.\nSwipe up or tap \u2B21 below to open the App Drawer.");
-            empty.setTextSize(13);
-            empty.setTypeface(Typeface.DEFAULT_BOLD);
-            empty.setTextColor(Color.rgb(71, 85, 105));
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UiFactory.dp(this, 6), 0, UiFactory.dp(this, 10));
-            emptyBox.addView(empty);
-
-            TextView openBtn = new TextView(this);
-            openBtn.setText("Open App Drawer");
-            openBtn.setTextSize(13);
-            openBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            openBtn.setTextColor(Color.WHITE);
-            openBtn.setGravity(Gravity.CENTER);
-            openBtn.setBackground(lightCardShape(12, UiFactory.blue(), UiFactory.blue()));
-            openBtn.setPadding(UiFactory.dp(this, 16), UiFactory.dp(this, 8), UiFactory.dp(this, 16), UiFactory.dp(this, 8));
-            openBtn.setOnClickListener(v -> openAppDrawer());
-            emptyBox.addView(openBtn);
-
+            FrameLayout cellLayout = new FrameLayout(this);
             GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
-            glp.columnSpec = GridLayout.spec(0, isWideLandscape() ? 6 : 4);
-            glp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            glp.setMargins(0, UiFactory.dp(this, 20), 0, 0);
-            desktopAppsGrid.addView(emptyBox, glp);
-            return;
-        }
+            glp.width = cellWidth;
+            glp.height = cellHeight;
+            glp.setMargins(UiFactory.dp(this, 2), UiFactory.dp(this, 3), UiFactory.dp(this, 2), UiFactory.dp(this, 3));
+            cellLayout.setLayoutParams(glp);
 
-        for (AppItem item : pinnedItems) {
-            desktopAppsGrid.addView(createDesktopAppTile(item));
+            // Placeholder view shown when dragging
+            final View dropPlaceholder = new View(this);
+            dropPlaceholder.setBackground(translucentCardShape(16, Color.argb(45, 59, 130, 246), Color.argb(130, 59, 130, 246)));
+            dropPlaceholder.setVisibility(View.GONE);
+            cellLayout.addView(dropPlaceholder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            if (item != null) {
+                View tile = createDesktopAppTile(item, cellIndex);
+                cellLayout.addView(tile, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+
+            // Cell Drag Listener for dropping onto any spot on the grid
+            cellLayout.setOnDragListener((v, event) -> {
+                switch (event.getAction()) {
+                    case DragEvent.ACTION_DRAG_STARTED:
+                        dropPlaceholder.setVisibility(View.VISIBLE);
+                        dropPlaceholder.setBackground(translucentCardShape(16, Color.argb(35, 59, 130, 246), Color.argb(100, 59, 130, 246)));
+                        return true;
+                    case DragEvent.ACTION_DRAG_ENTERED:
+                        dropPlaceholder.setBackground(translucentCardShape(16, Color.argb(120, 59, 130, 246), Color.rgb(37, 99, 235)));
+                        return true;
+                    case DragEvent.ACTION_DRAG_EXITED:
+                        dropPlaceholder.setBackground(translucentCardShape(16, Color.argb(35, 59, 130, 246), Color.argb(100, 59, 130, 246)));
+                        return true;
+                    case DragEvent.ACTION_DROP:
+                        int fromIndex = -1;
+                        if (event.getLocalState() instanceof Integer) {
+                            fromIndex = (Integer) event.getLocalState();
+                        } else if (event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                            try {
+                                fromIndex = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString());
+                            } catch (Exception ignored) {}
+                        }
+                        if (fromIndex >= 0 && fromIndex < grid.size() && fromIndex != cellIndex) {
+                            moveDesktopAppFromTo(fromIndex, cellIndex);
+                        }
+                        return true;
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        dropPlaceholder.setVisibility(View.GONE);
+                        return true;
+                }
+                return false;
+            });
+
+            desktopAppsGrid.addView(cellLayout);
         }
     }
 
-    private View createDesktopAppTile(AppItem item) {
+    private View createDesktopAppTile(AppItem item, int cellIndex) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(UiFactory.dp(this, 6), UiFactory.dp(this, 6), UiFactory.dp(this, 6), UiFactory.dp(this, 6));
+        tile.setPadding(UiFactory.dp(this, 4), UiFactory.dp(this, 4), UiFactory.dp(this, 4), UiFactory.dp(this, 4));
 
         boolean blocked = blockedUntil(item.packageName) > System.currentTimeMillis();
 
@@ -532,46 +620,44 @@ public class ChildLauncherActivity extends Activity {
         icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         icon.setBackground(lightCardShape(16, Color.WHITE, blocked ? Color.rgb(252, 165, 165) : Color.rgb(226, 232, 240)));
         icon.setPadding(UiFactory.dp(this, 6), UiFactory.dp(this, 6), UiFactory.dp(this, 6), UiFactory.dp(this, 6));
-        tile.addView(icon, new LinearLayout.LayoutParams(UiFactory.dp(this, 56), UiFactory.dp(this, 56)));
+        tile.addView(icon, new LinearLayout.LayoutParams(UiFactory.dp(this, 52), UiFactory.dp(this, 52)));
 
         TextView label = new TextView(this);
         label.setText((blocked ? "\uD83D\uDD12 " : "") + item.label);
         label.setGravity(Gravity.CENTER);
-        label.setMaxLines(2);
-        label.setTextSize(12);
+        label.setMaxLines(1);
+        label.setTextSize(11);
         label.setTypeface(Typeface.DEFAULT_BOLD);
         label.setTextColor(blocked ? Color.rgb(220, 38, 38) : Color.rgb(15, 23, 42));
         label.setShadowLayer(3, 0, 1, Color.argb(120, 255, 255, 255));
-        label.setPadding(0, UiFactory.dp(this, 4), 0, 0);
+        label.setPadding(0, UiFactory.dp(this, 2), 0, 0);
         tile.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         tile.setOnClickListener(v -> openApp(item));
         tile.setOnLongClickListener(v -> {
-            showDesktopAppOptionsDialog(item);
+            if (desktopRemoveBar != null) desktopRemoveBar.setVisibility(View.VISIBLE);
+
+            ClipData clipData = ClipData.newPlainText("cell_index", String.valueOf(cellIndex));
+            View.DragShadowBuilder shadow = new View.DragShadowBuilder(tile);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                tile.startDragAndDrop(clipData, shadow, Integer.valueOf(cellIndex), 0);
+            } else {
+                tile.startDrag(clipData, shadow, Integer.valueOf(cellIndex), 0);
+            }
             return true;
         });
 
-        GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-        lp.width = (getResources().getDisplayMetrics().widthPixels - UiFactory.dp(this, 48)) / (isWideLandscape() ? 6 : 4);
-        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        lp.setMargins(0, 0, 0, UiFactory.dp(this, 12));
-        tile.setLayoutParams(lp);
         return tile;
     }
 
-    private void showDesktopAppOptionsDialog(AppItem item) {
-        ArrayList<String> desktop = getDesktopApps();
-        int currentIndex = desktop.indexOf(item.packageName);
+    private void showDesktopAppOptionsDialog(AppItem item, int cellIndex) {
         ArrayList<String> dock = getDockFavorites();
         boolean inDock = dock.contains(item.packageName);
 
         ArrayList<String> opts = new ArrayList<>();
         opts.add("\uD83D\uDE80 Open app");
-        if (currentIndex > 0) opts.add("\u25C0 Move left / up");
-        if (currentIndex >= 0 && currentIndex < desktop.size() - 1) opts.add("\u25B6 Move right / down");
-        if (desktop.size() > 2) opts.add("\uD83D\uDD22 Change position in grid");
         opts.add(inDock ? "\u2B50 Remove from dock" : "\u2B50 Add to dock");
-        opts.add("\u274C Remove from desktop");
+        opts.add("\u274C Remove from Home Screen");
         opts.add("\u2139\uFE0F App info");
 
         String[] options = opts.toArray(new String[0]);
@@ -581,33 +667,14 @@ public class ChildLauncherActivity extends Activity {
                     String choice = options[which];
                     if (choice.contains("Open app")) {
                         openApp(item);
-                    } else if (choice.contains("Move left")) {
-                        moveDesktopApp(item.packageName, -1);
-                    } else if (choice.contains("Move right")) {
-                        moveDesktopApp(item.packageName, 1);
-                    } else if (choice.contains("Change position")) {
-                        promptChangePosition(item);
                     } else if (choice.contains("dock")) {
                         if (inDock) removeDockFavorite(item.packageName);
                         else addDockFavorite(item.packageName);
-                    } else if (choice.contains("Remove from desktop")) {
-                        removeDesktopApp(item.packageName);
+                    } else if (choice.contains("Remove from Home Screen")) {
+                        removeDesktopAppAtCell(cellIndex);
                     } else if (choice.contains("App info")) {
                         openAppInfo(item.packageName);
                     }
-                }).show();
-    }
-
-    private void promptChangePosition(AppItem item) {
-        ArrayList<String> desktop = getDesktopApps();
-        String[] posOptions = new String[desktop.size()];
-        for (int i = 0; i < desktop.size(); i++) {
-            posOptions[i] = "Position " + (i + 1) + (desktop.get(i).equals(item.packageName) ? " (Current)" : "");
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Move " + item.label + " to:")
-                .setItems(posOptions, (d, which) -> {
-                    moveDesktopAppTo(item.packageName, which);
                 }).show();
     }
 
@@ -686,13 +753,13 @@ public class ChildLauncherActivity extends Activity {
     }
 
     private void showDrawerAppOptionsDialog(AppItem item) {
-        ArrayList<String> desktop = getDesktopApps();
-        boolean inDesktop = desktop.contains(item.packageName);
+        ArrayList<String> grid = getDesktopGrid();
+        boolean inDesktop = grid.contains(item.packageName);
         ArrayList<String> dock = getDockFavorites();
         boolean inDock = dock.contains(item.packageName);
 
         String[] options = {
-                inDesktop ? "\u274C Remove from desktop" : "\uD83D\uDCCC Add to desktop",
+                inDesktop ? "\u274C Remove from Home Screen" : "\uD83D\uDCCC Add to Home Screen",
                 inDock ? "\u2B50 Remove from dock" : "\u2B50 Add to dock",
                 "\u2139\uFE0F App info",
                 "\uD83D\uDE80 Open app"
@@ -701,8 +768,12 @@ public class ChildLauncherActivity extends Activity {
                 .setTitle(item.label)
                 .setItems(options, (d, which) -> {
                     if (which == 0) {
-                        if (inDesktop) removeDesktopApp(item.packageName);
-                        else addDesktopApp(item.packageName);
+                        if (inDesktop) {
+                            int idx = grid.indexOf(item.packageName);
+                            if (idx >= 0) removeDesktopAppAtCell(idx);
+                        } else {
+                            addAppToDesktopGrid(item.packageName);
+                        }
                     } else if (which == 1) {
                         if (inDock) removeDockFavorite(item.packageName);
                         else addDockFavorite(item.packageName);
@@ -851,14 +922,18 @@ public class ChildLauncherActivity extends Activity {
     }
 
     // ==========================================
-    // PREFERENCES: DESKTOP APPS & DOCK APPS
+    // PREFERENCES: DESKTOP 2D GRID & DOCK APPS
     // ==========================================
-    private ArrayList<String> getDesktopApps() {
-        ArrayList<String> out = new ArrayList<>();
-        SharedPreferences prefs = getSharedPreferences("launcher_v2", 0);
-        String raw = prefs.getString("desktopApps", null);
+    private ArrayList<String> getDesktopGrid() {
+        int total = getTotalGridCells();
+        ArrayList<String> grid = new ArrayList<>(total);
+        for (int i = 0; i < total; i++) grid.add("");
+
+        SharedPreferences prefs = getSharedPreferences("launcher_v3", 0);
+        String raw = prefs.getString("desktopGrid", null);
         if (raw == null) {
-            // First run defaults: only populate browser, pictures, calls, camera (if they exist)
+            // First run defaults: only browser, pictures/gallery, calls/phone, camera
+            ArrayList<String> defaultApps = new ArrayList<>();
             String browserPkg = null;
             String picturesPkg = null;
             String callsPkg = null;
@@ -876,70 +951,81 @@ public class ChildLauncherActivity extends Activity {
                     cameraPkg = it.packageName;
                 }
             }
-            if (browserPkg != null) out.add(browserPkg);
-            if (picturesPkg != null) out.add(picturesPkg);
-            if (callsPkg != null) out.add(callsPkg);
-            if (cameraPkg != null) out.add(cameraPkg);
-            saveDesktopApps(out);
-            return out;
+            if (browserPkg != null) defaultApps.add(browserPkg);
+            if (picturesPkg != null) defaultApps.add(picturesPkg);
+            if (callsPkg != null) defaultApps.add(callsPkg);
+            if (cameraPkg != null) defaultApps.add(cameraPkg);
+            if (defaultApps.isEmpty() && !allApps.isEmpty()) {
+                for (int i = 0; i < Math.min(4, allApps.size()); i++) {
+                    defaultApps.add(allApps.get(i).packageName);
+                }
+            }
+
+            // Place default apps at the BOTTOM row of the grid!
+            int cols = getGridColumns();
+            int bottomRowStart = Math.max(0, total - cols);
+            for (int i = 0; i < defaultApps.size() && (bottomRowStart + i) < total; i++) {
+                grid.set(bottomRowStart + i, defaultApps.get(i));
+            }
+            saveDesktopGrid(grid);
+            return grid;
         }
-        for (String part : raw.split("\\|")) {
-            String pkg = part.trim();
-            if (pkg.length() > 0 && !out.contains(pkg)) out.add(pkg);
+
+        String[] parts = raw.split("\\|", -1);
+        for (int i = 0; i < total && i < parts.length; i++) {
+            grid.set(i, parts[i].trim());
         }
-        return out;
+        return grid;
     }
 
-    private void moveDesktopApp(String pkg, int delta) {
-        ArrayList<String> list = getDesktopApps();
-        int idx = list.indexOf(pkg);
-        if (idx < 0) return;
-        int target = idx + delta;
-        if (target >= 0 && target < list.size()) {
-            java.util.Collections.swap(list, idx, target);
-            saveDesktopApps(list);
-            refreshDesktopApps();
-        }
-    }
-
-    private void moveDesktopAppTo(String pkg, int targetIdx) {
-        ArrayList<String> list = getDesktopApps();
-        int idx = list.indexOf(pkg);
-        if (idx < 0) return;
-        if (targetIdx >= 0 && targetIdx < list.size() && targetIdx != idx) {
-            String item = list.remove(idx);
-            list.add(targetIdx, item);
-            saveDesktopApps(list);
-            refreshDesktopApps();
-        }
-    }
-
-    private void addDesktopApp(String pkg) {
-        ArrayList<String> desktop = getDesktopApps();
-        if (!desktop.contains(pkg)) {
-            desktop.add(pkg);
-            saveDesktopApps(desktop);
-            refreshDesktopApps();
-            Toast.makeText(this, "Pinned to Desktop", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void removeDesktopApp(String pkg) {
-        ArrayList<String> desktop = getDesktopApps();
-        if (desktop.remove(pkg)) {
-            saveDesktopApps(desktop);
-            refreshDesktopApps();
-            Toast.makeText(this, "Removed from Desktop", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void saveDesktopApps(ArrayList<String> desktop) {
+    private void saveDesktopGrid(ArrayList<String> grid) {
         StringBuilder sb = new StringBuilder();
-        for (String pkg : desktop) {
-            if (sb.length() > 0) sb.append("|");
-            sb.append(pkg);
+        for (int i = 0; i < grid.size(); i++) {
+            if (i > 0) sb.append("|");
+            sb.append(grid.get(i));
         }
-        getSharedPreferences("launcher_v2", 0).edit().putString("desktopApps", sb.toString()).apply();
+        getSharedPreferences("launcher_v3", 0).edit().putString("desktopGrid", sb.toString()).apply();
+    }
+
+    private void moveDesktopAppFromTo(int fromIndex, int toIndex) {
+        ArrayList<String> grid = getDesktopGrid();
+        if (fromIndex < 0 || fromIndex >= grid.size() || toIndex < 0 || toIndex >= grid.size()) return;
+        String sourcePkg = grid.get(fromIndex);
+        String targetPkg = grid.get(toIndex);
+        grid.set(toIndex, sourcePkg);
+        grid.set(fromIndex, targetPkg);
+        saveDesktopGrid(grid);
+        refreshDesktopApps();
+        Toast.makeText(this, "Moved icon", Toast.LENGTH_SHORT).show();
+    }
+
+    private void removeDesktopAppAtCell(int cellIndex) {
+        ArrayList<String> grid = getDesktopGrid();
+        if (cellIndex >= 0 && cellIndex < grid.size()) {
+            grid.set(cellIndex, "");
+            saveDesktopGrid(grid);
+            refreshDesktopApps();
+            Toast.makeText(this, "Removed from Home Screen", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void addAppToDesktopGrid(String pkg) {
+        ArrayList<String> grid = getDesktopGrid();
+        int emptySlot = -1;
+        for (int i = 0; i < grid.size(); i++) {
+            if (grid.get(i).length() == 0) {
+                emptySlot = i;
+                break;
+            }
+        }
+        if (emptySlot >= 0) {
+            grid.set(emptySlot, pkg);
+            saveDesktopGrid(grid);
+            refreshDesktopApps();
+            Toast.makeText(this, "Added to Home Screen", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "Home Screen grid is full", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private ArrayList<String> getDockFavorites() {
