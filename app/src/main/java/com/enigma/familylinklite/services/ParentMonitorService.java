@@ -41,7 +41,12 @@ public class ParentMonitorService extends Service{
                 return;
             }
             for(com.enigma.familylinklite.devices.ChildDevice d : devices){
-                if(d.ip == null || d.ip.length() == 0 || d.parentKeyBase64 == null || d.parentKeyBase64.length() == 0) continue;
+                if(d.ip == null || d.ip.length() == 0) continue;
+                if(d.isWaitingFirstConnect()){
+                    // Attempt automatic handshake using stored invite token
+                    attemptAutoHandshakeWithChild(d);
+                    continue;
+                }
                 byte[] key = null;
                 try { key = java.util.Base64.getDecoder().decode(d.parentKeyBase64); } catch(Exception ignored){}
                 if(key == null) continue;
@@ -51,9 +56,54 @@ public class ParentMonitorService extends Service{
                     applyHello(resp, dev);
                     refreshNotification();
                     pollChatStatus(dev.ip, fKey, dev);
+                    checkPushSecondParentAuth(dev.ip, fKey, dev);
                 }, err -> refreshNotification());
             }
         }catch(Exception ignored){}
+    }
+
+    void attemptAutoHandshakeWithChild(com.enigma.familylinklite.devices.ChildDevice dev){
+        if(dev == null || dev.ip == null || dev.ip.length() == 0) return;
+        android.content.SharedPreferences p = getSharedPreferences("p", 0);
+        String pId = p.getString("localDeviceId", "");
+        String token = dev.inviteToken != null && dev.inviteToken.length() > 0 ? dev.inviteToken : p.getString("importedInviteToken", "");
+        if(token.length() == 0) return;
+        new Thread(() -> {
+            try {
+                java.net.Socket s = new java.net.Socket();
+                s.connect(new java.net.InetSocketAddress(dev.ip, com.enigma.familylinklite.core.AppConfig.COMMAND_PORT), 3000);
+                java.io.PrintWriter w = new java.io.PrintWriter(s.getOutputStream(), true);
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream()));
+                w.println("PAIR|" + token + "|" + pId);
+                String resp = r.readLine();
+                s.close();
+                if(resp != null && resp.startsWith("OK|")){
+                    String[] parts = resp.split("\\|");
+                    if(parts.length > 1){
+                        dev.parentKeyBase64 = parts[1];
+                        dev.isWaitingHandshake = false;
+                        dev.lastStatusMs = System.currentTimeMillis();
+                        com.enigma.familylinklite.storage.DeviceStore.saveOrUpdateDevice(ParentMonitorService.this, dev);
+                        showParentNotice(dev.nickname + " linked", "Auto-handshake completed with 2nd parent.");
+                        refreshNotification();
+                    }
+                }
+            } catch(Exception ignored){}
+        }).start();
+    }
+
+    void checkPushSecondParentAuth(String ip, byte[] key, com.enigma.familylinklite.devices.ChildDevice dev){
+        android.content.SharedPreferences p = getSharedPreferences("p", 0);
+        if(!p.getBoolean("secondParentSetupPending", false)) return;
+        String p2Id = p.getString("secondParentPendingId", "");
+        String p2Name = p.getString("secondParentPendingName", "Parent 2");
+        String p2Ip = p.getString("secondParentPendingIp", "");
+        String token = p.getString("secondParentPendingToken", "");
+        if(token.length() == 0) return;
+        String payload = p2Id + "|" + p2Name + "|" + p2Ip + "|" + token;
+        new CommandClient(this).send(ip, key, "authorize_second_parent", payload, resp -> {
+            p.edit().putBoolean("p2_auth_sent_" + dev.id, true).apply();
+        }, err -> {});
     }
 
     void pollChatStatus(String ip, byte[] key, com.enigma.familylinklite.devices.ChildDevice dev){

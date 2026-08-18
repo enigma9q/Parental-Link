@@ -206,6 +206,45 @@ public final class DeviceStore {
         ed.apply();
     }
 
+    public static synchronized void importDevicesFromInvite(Context context, List<ChildDevice> imported) {
+        if (imported == null || imported.isEmpty()) return;
+        List<ChildDevice> current = getAllDevices(context);
+        for (ChildDevice imp : imported) {
+            if (imp == null || imp.id == null || imp.id.length() == 0) continue;
+            boolean found = false;
+            for (ChildDevice cur : current) {
+                if (imp.id.equals(cur.id)) {
+                    found = true;
+                    if (imp.ip != null && imp.ip.length() > 0) cur.ip = imp.ip;
+                    if (imp.nickname != null && imp.nickname.length() > 0) cur.nickname = imp.nickname;
+                    if (imp.icon != null && imp.icon.length() > 0) cur.icon = imp.icon;
+                    if (imp.inviteToken != null && imp.inviteToken.length() > 0) cur.inviteToken = imp.inviteToken;
+                    break;
+                }
+            }
+            if (!found) {
+                if (current.size() < MAX_DEVICES) {
+                    imp.isWaitingHandshake = true;
+                    current.add(imp);
+                }
+            }
+        }
+        SharedPreferences p = context.getSharedPreferences(AppConfig.PREFS, 0);
+        saveDeviceListInternal(p, current);
+        if (!current.isEmpty() && p.getString(PREF_ACTIVE_DEVICE_ID, "").length() == 0) {
+            p.edit().putString(PREF_ACTIVE_DEVICE_ID, current.get(0).id).apply();
+            syncActiveDeviceToLegacyPrefs(context);
+        }
+    }
+
+    public static synchronized int getWaitingDevicesCount(Context context) {
+        int count = 0;
+        for (ChildDevice d : getAllDevices(context)) {
+            if (d.isWaitingFirstConnect()) count++;
+        }
+        return count;
+    }
+
     private static void saveDeviceListInternal(SharedPreferences p, List<ChildDevice> list) {
         JSONArray arr = new JSONArray();
         for (ChildDevice d : list) {
@@ -214,3 +253,4 @@ public final class DeviceStore {
         p.edit().putString(PREF_DEVICES_JSON, arr.toString()).apply();
     }
 }
+

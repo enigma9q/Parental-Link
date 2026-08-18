@@ -151,16 +151,12 @@ public class MainActivity extends Activity {
             if(!setupDone){
                 showSetupStep3();
             } else if(devCount > 1) {
-                showDeviceHubScreen();
+                showHomeScreen();
             } else {
                 showJavaDashboardPrototype();
             }
         } else if(role.equals("child")){
-            if(!setupDone&&(p.getBoolean("childConnected",false)||p.getBoolean("childLinked",false))){
-                showSetupStep3();
-            } else {
-                showChild();
-            }
+            showChild();
         } else {
             showStart();
         }
@@ -181,7 +177,7 @@ public class MainActivity extends Activity {
     }
     boolean isHomeScreen(){
         if(DeviceStore.count(this) > 1){
-            return "device_hub".equals(currentScreen)||"child".equals(currentScreen)||"start".equals(currentScreen);
+            return "home".equals(currentScreen)||"device_hub".equals(currentScreen)||"child".equals(currentScreen)||"start".equals(currentScreen);
         }
         return "dashboard".equals(currentScreen)||"child".equals(currentScreen)||"start".equals(currentScreen);
     }
@@ -189,12 +185,11 @@ public class MainActivity extends Activity {
         SharedPreferences p=getSharedPreferences("p",0);
         SavedConnection c=new SavedConnection(this);
         if(c.hasParentConnection()&&unlockedThisRun){
-            if(DeviceStore.count(this) > 1 && "dashboard".equals(currentScreen)){
-                showDeviceHubScreen();
-                return;
-            }
-            if(DeviceStore.count(this) > 1 && !"device_hub".equals(currentScreen)){
-                showDeviceHubScreen();
+            if(DeviceStore.count(this) > 1){
+                if("home".equals(currentScreen)||"device_hub".equals(currentScreen)){
+                    return;
+                }
+                showHomeScreen();
                 return;
             }
             showJavaDashboardPrototype();
@@ -288,10 +283,27 @@ public class MainActivity extends Activity {
     LinearLayout prototypeConnectionCard(SharedPreferences p,String subtitle){
         LinearLayout card=dashboardCard();card.setPadding(0,0,0,0);card.setBackgroundColor(connectionCardColor());LinearLayout.LayoutParams cardLp=(LinearLayout.LayoutParams)card.getLayoutParams();cardLp.setMargins(0,0,0,0);card.setLayoutParams(cardLp);
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(UiFactory.dp(this,12),UiFactory.dp(this,12),UiFactory.dp(this,12),UiFactory.dp(this,4));
-        FrameLayout avatarWrap=new FrameLayout(this);TextView avatar=tv(deviceIconEmoji(p.getString("childIcon","\uD83D\uDCFA")),34);avatar.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable avBg=new android.graphics.drawable.GradientDrawable();avBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);avBg.setColor(UiFactory.isDark(this)?Color.rgb(35,53,76):Color.rgb(214,232,255));avatar.setBackground(avBg);
-        avatarWrap.addView(avatar,new FrameLayout.LayoutParams(UiFactory.dp(this,76),UiFactory.dp(this,76),Gravity.CENTER));ImageView editBadge=protoIcon("ic_proto_edit",Color.WHITE,20);editBadge.setBackground(UiFactory.rounded(this,UiFactory.blue(),18));editBadge.setPadding(UiFactory.dp(this,6),UiFactory.dp(this,6),UiFactory.dp(this,6),UiFactory.dp(this,6));FrameLayout.LayoutParams ebp=new FrameLayout.LayoutParams(UiFactory.dp(this,34),UiFactory.dp(this,34),Gravity.RIGHT|Gravity.BOTTOM);avatarWrap.addView(editBadge,ebp);View.OnClickListener openEdit=v->askDeviceDetails(false);avatarWrap.setOnClickListener(openEdit);editBadge.setOnClickListener(openEdit);
-        LinearLayout.LayoutParams avlp=new LinearLayout.LayoutParams(UiFactory.dp(this,88),UiFactory.dp(this,88));avlp.setMargins(0,0,UiFactory.dp(this,10),0);row.addView(avatarWrap,avlp);
+        FrameLayout avatarWrap=new FrameLayout(this);
+        TextView avatar=tv(deviceIconEmoji(p.getString("childIcon","\uD83D\uDCFA")),28);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setIncludeFontPadding(false);
+        avatar.setPadding(0,0,0,0);
+        android.graphics.drawable.GradientDrawable avBg=new android.graphics.drawable.GradientDrawable();
+        avBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        avBg.setColor(UiFactory.isDark(this)?Color.rgb(35,53,76):Color.rgb(214,232,255));
+        avatar.setBackground(avBg);
+        avatarWrap.addView(avatar,new FrameLayout.LayoutParams(UiFactory.dp(this,72),UiFactory.dp(this,72),Gravity.CENTER));
+        ImageView editBadge=protoIcon("ic_proto_edit",Color.WHITE,18);
+        editBadge.setBackground(UiFactory.rounded(this,UiFactory.blue(),18));
+        editBadge.setPadding(UiFactory.dp(this,5),UiFactory.dp(this,5),UiFactory.dp(this,5),UiFactory.dp(this,5));
+        FrameLayout.LayoutParams ebp=new FrameLayout.LayoutParams(UiFactory.dp(this,30),UiFactory.dp(this,30),Gravity.RIGHT|Gravity.BOTTOM);
+        avatarWrap.addView(editBadge,ebp);
+        View.OnClickListener openEdit=v->askDeviceDetails(false);
+        avatarWrap.setOnClickListener(openEdit);
+        editBadge.setOnClickListener(openEdit);
+        LinearLayout.LayoutParams avlp=new LinearLayout.LayoutParams(UiFactory.dp(this,78),UiFactory.dp(this,78));
+        avlp.setMargins(0,0,UiFactory.dp(this,10),0);
+        row.addView(avatarWrap,avlp);
         LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
         TextView name=tv(new DeviceProfile(this).childNickname(),21);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);name.setSingleLine(true);name.setIncludeFontPadding(false);name.setPadding(0,0,UiFactory.dp(this,8),0);name.setOnClickListener(v->askDeviceDetails(false));head.addView(name,new LinearLayout.LayoutParams(0,UiFactory.dp(this,30),1));
@@ -960,7 +972,21 @@ public class MainActivity extends Activity {
                 DeviceStore.saveOrUpdateDevice(this, active);
             }
             cmdWithCallback("set_child_icon",iconName,iconOk->{},iconErr->{});
-            cmdWithCallback("set_parent_password",p.getString("parentName","Parent Control")+"|"+pw,ok->{toast("Child setup saved");showParentLockSetupAfterPairing();},err->{toast("Saved locally. Child update failed.");showParentLockSetupAfterPairing();});
+            cmdWithCallback("set_parent_password",p.getString("parentName","Parent Control")+"|"+pw,ok->{
+                toast("Child setup saved");
+                if(p.getBoolean("parentLockConfigured",false)){
+                    showWaitingChildPermissionsScreen(ip);
+                } else {
+                    showParentLockSetupAfterPairing();
+                }
+            },err->{
+                toast("Saved locally. Child update failed.");
+                if(p.getBoolean("parentLockConfigured",false)){
+                    showWaitingChildPermissionsScreen(ip);
+                } else {
+                    showParentLockSetupAfterPairing();
+                }
+            });
         });
         root.addView(log);
     }
@@ -982,8 +1008,86 @@ public class MainActivity extends Activity {
         done.setOnClickListener(v->{
             p.edit().putBoolean("parentBiometricUnlock",bio.isChecked()).putBoolean("parentLockConfigured",true).putBoolean("requireUnlockOnStart",true).apply();
             unlockedThisRun=true;
-            showSetupStep3();
+            showWaitingChildPermissionsScreen(childIp);
         });
+    }
+    void showWaitingChildPermissionsScreen(String targetIp){
+        base("Child Permissions");
+        currentScreen="waiting_child_permissions";
+        SharedPreferences p=getSharedPreferences("p",0);
+        root.addView(tv("Child Device Permissions",20));
+        root.addView(UiFactory.mutedText(this,"The child tablet requires permissions to enforce screen time and app blocks. You can watch them live as the child grants them on the tablet, or continue directly to Home.",14));
+
+        LinearLayout list=new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0,UiFactory.dp(this,12),0,UiFactory.dp(this,12));
+        root.addView(list);
+
+        Runnable refreshList=()->{
+            list.removeAllViews();
+            String perms=p.getString("remotePermissions","");
+            list.addView(buildLivePermRow("Device Administrator",perms.contains("admin=true")));
+            list.addView(buildLivePermRow("Usage Access",perms.contains("usage=true")));
+            list.addView(buildLivePermRow("Accessibility Service",perms.contains("accessibility=true")));
+            list.addView(buildLivePermRow("Display Over Other Apps",perms.contains("overlay=true")));
+            list.addView(buildLivePermRow("Notifications",perms.contains("notifications=true")));
+            list.addView(buildLivePermRow("Battery Optimization (Unrestricted)",perms.contains("battery=true")));
+        };
+        refreshList.run();
+
+        handler.post(new Runnable(){
+            public void run(){
+                if(!"waiting_child_permissions".equals(currentScreen)) return;
+                cmdWithCallback("hello","",resp->{
+                    parseHelloPerms(resp);
+                    refreshList.run();
+                },err->{});
+                handler.postDelayed(this,2500);
+            }
+        });
+
+        Button done=UiFactory.primaryButton(this,"Continue to Home \u2192");
+        done.setOnClickListener(v->{
+            p.edit().putBoolean("setupCompleted",true).apply();
+            if(DeviceStore.count(this)>1){
+                showHomeScreen();
+            } else {
+                showJavaDashboardPrototype();
+            }
+        });
+        root.addView(done);
+    }
+    LinearLayout buildLivePermRow(String title,boolean granted){
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiFactory.dp(this,10),UiFactory.dp(this,8),UiFactory.dp(this,10),UiFactory.dp(this,8));
+        row.setBackground(UiFactory.actionShape(this,UiFactory.panel(this),10,UiFactory.border(this)));
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.setMargins(0,0,0,UiFactory.dp(this,8));
+        row.setLayoutParams(rlp);
+
+        TextView icon=tv(granted?"\u2705":"\u23F3",18);
+        icon.setPadding(0,0,UiFactory.dp(this,10),0);
+        row.addView(icon);
+
+        TextView text=tv(title,14);
+        text.setTypeface(granted?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
+        row.addView(text,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+
+        TextView status=tv(granted?"Granted":"Pending",12);
+        status.setTextColor(granted?UiFactory.green():Color.rgb(220,150,0));
+        row.addView(status);
+        return row;
+    }
+    void parseHelloPerms(String resp){
+        if(resp==null)return;
+        for(String line:resp.split("\\n")){
+            if(line.startsWith("PERMISSIONS:")){
+                getSharedPreferences("p",0).edit().putString("remotePermissions",line.substring(12).trim()).apply();
+                break;
+            }
+        }
     }
     void showSetupStep3(){
         base("Permissions");
@@ -1167,144 +1271,347 @@ public class MainActivity extends Activity {
     void handleMenuAction(String action){if(action.equals("dashboard"))showJavaDashboardPrototype();else if(action.equals("child_home"))showChild();else if(action.equals("change_mode"))changePairingMode();else if(action.equals("child_requests"))showChildAskParentScreen();else if(action.equals("permissions"))showChildSettingsGate();else if(action.equals("language"))showSettingsScreen();else if(action.equals("media_volume"))showVolumeScreen();else if(action.equals("mute_toggle"))toggleMediaMute();else if(action.equals("enable_device"))cmdWithCallback("enable_use","menu",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Device enabled");showConnectedParent(false);},err->{toast("Enable failed");out(err);});else if(action.equals("disable_use"))cmdWithCallback("disable_use","24h",resp->{setLocalLockState(true);toast("Device disabled");showConnectedParent(false);},err->{toast("Disable failed");out(err);});else if(action.equals("stop_timeout"))cmdWithCallback("stop_timeout","menu",resp->{setLocalTimeoutState(false);toast("Timeout stopped");showConnectedParent(false);},err->{toast("Stop timeout failed");out(err);});else if(action.equals("lock_timeout"))showTimeoutDialog();else if(action.equals("remove_all_limitations"))confirmRemoveAllLimitationsCommand();else if(action.equals("logs")||action.equals("command_history"))showLogsScreen();else if(action.equals("troubleshooting"))showTroubleshootingScreen();else if(action.equals("updates"))showSettingsScreen();else if(action.equals("devices"))showDevicesScreen();else if(action.equals("add_device"))showParentConnection("");else if(action.equals("blocked_apps"))showBlockedAppsScreen();else if(action.equals("launcher_settings"))showLauncherSettingsScreen();else if(action.equals("quick_chat"))showQuickChatScreen();else if(action.equals("ping"))cmd("ping","start");else if(action.equals("profiles")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",true).apply();showProfilesScreen();}else if(action.equals("profiles_device")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",false).apply();showProfilesScreen();}else if(action.equals("unlock_codes"))showUnlockCodesScreen();else if(action.equals("interface_settings")||action.equals("settings")){if("child".equals(getSharedPreferences("p",0).getString("role","")))showChildSettingsGate();else showSettingsScreen();}else if(action.equals("free_use_now"))cmdWithCallback("remove_all_limitations","free_use_now",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Free use enabled");showConnectedParent(false);},err->{toast("Free use failed");out(err);});else if(action.equals("notification_settings"))openAppNotificationSettings();else if(action.equals("exit_parent_monitor"))stopParentMonitorAndExit();else if(action.equals("exit")){moveTaskToBack(true);}else toast(action+" will be added later");}
     void toggleMediaMute(){SharedPreferences p=getSharedPreferences("p",0);boolean muted=p.getBoolean("parentMediaMuted",false);if(muted)cmdWithCallback("volume","media|"+p.getInt("volume_current_media",50)+"|unmute",resp->{p.edit().putBoolean("parentMediaMuted",false).apply();toast("Unmuted");showJavaDashboardPrototype();},err->{toast("Unmute failed");out(err);});else cmdWithCallback("volume","media|0|mute",resp->{p.edit().putBoolean("parentMediaMuted",true).apply();toast("Muted");showJavaDashboardPrototype();},err->{toast("Mute failed");out(err);});}
     void stopParentMonitorAndExit(){try{stopService(new Intent(this,ParentMonitorService.class));}catch(Exception ignored){}try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(ParentMonitorService.NOTIFICATION_ID);}catch(Exception ignored){}addLog("Parent monitor stopped");toast("Parent monitor stopped");handler.postDelayed(()->{try{finishAndRemoveTask();}catch(Exception e){finish();}},250);}
-    void showAddParentScaffold(){pendingSecureAction="add_parent";authPromptLaunched=false;showParentAppLock();}
-    void showAddParentScaffoldUnlocked(){base("Add parent");currentScreen="add_parent";SharedPreferences p=getSharedPreferences("p",0);String invite=addParentInvitePayload();root.addView(tv("Add another parent",20));root.addView(UiFactory.mutedText(this,"Scan this QR with the second parent phone. It does not share the child encryption key; it only transfers parent setup context. The second parent must still pair with each child by QR/code.",14));ImageView qr=new ImageView(this);qr.setAdjustViewBounds(true);qr.setImageBitmap(qrBitmap(invite,260));LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(UiFactory.dp(this,260),UiFactory.dp(this,260));qlp.gravity=Gravity.CENTER_HORIZONTAL;root.addView(qr,qlp);root.addView(tv("Parent: "+p.getString("parentName","Parent Control")+"\nDevice ID: "+p.getString("localDeviceId","")+"\nChild: "+new DeviceProfile(this).childNickname(),13));Button mark=btn("Mark second-parent setup pending");Button pair=btn("Open child pairing");Button back=btn("Back to Devices");root.addView(mark);root.addView(pair);root.addView(back);mark.setOnClickListener(v->{p.edit().putBoolean("secondParentSetupPending",true).putLong("secondParentSetupAt",System.currentTimeMillis()).apply();addLog("Security","Info","Second-parent setup pending","Waiting for parent 2 to complete child handshakes");toast("Second-parent setup marked pending");});pair.setOnClickListener(v->showParentConnection(""));back.setOnClickListener(v->showDevicesScreen());}
-    String addParentInvitePayload(){SharedPreferences p=getSharedPreferences("p",0);return "family-link://add-parent?fromName="+Uri.encode(p.getString("parentName","Parent Control"))+"&fromId="+Uri.encode(p.getString("localDeviceId",""))+"&childName="+Uri.encode(new DeviceProfile(this).childNickname())+"&created="+System.currentTimeMillis();}
-    void handleAddParentInvite(Uri u){String fromName=u.getQueryParameter("fromName");String fromId=u.getQueryParameter("fromId");String childName=u.getQueryParameter("childName");SharedPreferences p=getSharedPreferences("p",0);p.edit().putString("invitingParentName",fromName==null?"Parent 1":fromName).putString("invitingParentId",fromId==null?"":fromId).putString("pendingChildName",childName==null?"Child tablet":childName).putBoolean("secondParentInviteImported",true).apply();showSecondParentImportScreen();}
-    void showSecondParentImportScreen(){base("Add parent");currentScreen="add_parent_import";SharedPreferences p=getSharedPreferences("p",0);root.addView(tv("Second parent setup",20));root.addView(UiFactory.mutedText(this,"Invitation from "+p.getString("invitingParentName","Parent 1")+". This phone will become a separate parent after it pairs with the child device. Commands are not mirrored between parents yet.",14));root.addView(tv("Child to pair: "+p.getString("pendingChildName","Child tablet"),15));Button pair=btn("Pair with child now");Button later=btn("Save and do later");root.addView(pair);root.addView(later);pair.setOnClickListener(v->{p.edit().putString("role","parent").apply();showParentConnection("");});later.setOnClickListener(v->{toast("Invitation saved");showStartOrSaved();});}
+    void showAddParentScaffold(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        String masterPw=parentMasterPassword();
+        if(masterPw.length()==0){
+            showAddParentScaffoldUnlocked();
+            return;
+        }
+        EditText input=oneLine("Master password");
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
+        new AlertDialog.Builder(this)
+            .setTitle("Enter Master Password")
+            .setMessage("For security, generating a 2nd parent invite strictly requires validating your master password.")
+            .setView(input)
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Verify",(d,w)->{
+                String entered=input.getText().toString().trim();
+                if(entered.equals(masterPw)){
+                    showAddParentScaffoldUnlocked();
+                } else {
+                    toast("Incorrect master password");
+                }
+            }).show();
+    }
+    void showAddParentScaffoldUnlocked(){
+        base("Add parent");
+        currentScreen="add_parent";
+        SharedPreferences p=getSharedPreferences("p",0);
+        String invite=addParentInvitePayload();
+        List<ChildDevice> devices=DeviceStore.getAllDevices(this);
+        root.addView(tv("Add 2nd Parent",20));
+        root.addView(UiFactory.mutedText(this,"Scan this QR on the 2nd parent phone. All "+devices.size()+" child devices will be imported. When child tablets connect to this phone, they will automatically pair with the 2nd parent over Wi-Fi.",14));
+        ImageView qr=new ImageView(this);
+        qr.setAdjustViewBounds(true);
+        qr.setImageBitmap(qrBitmap(invite,260));
+        LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(UiFactory.dp(this,260),UiFactory.dp(this,260));
+        qlp.gravity=Gravity.CENTER_HORIZONTAL;
+        root.addView(qr,qlp);
+        root.addView(tv("Parent: "+p.getString("parentName","Parent Control")+"\nChildren included: "+devices.size()+"\nInvite token: "+p.getString("secondParentPendingToken",""),13));
+        Button mark=btn("Keep invite active in background");
+        Button back=btn("Back to Devices");
+        root.addView(mark);
+        root.addView(back);
+        mark.setOnClickListener(v->{
+            p.edit().putBoolean("secondParentSetupPending",true).putLong("secondParentSetupAt",System.currentTimeMillis()).apply();
+            addLog("Security","Info","Second-parent invite active","Automatic handshakes will proceed as children connect");
+            toast("2nd parent invite active");
+            showHomeScreen();
+        });
+        back.setOnClickListener(v->showDevicesScreen());
+    }
+    String addParentInvitePayload(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        String p1Id=p.getString("localDeviceId","");
+        String p1Name=p.getString("parentName","Parent Control");
+        String p1Ip=getIp();
+        String token=UUID.randomUUID().toString().substring(0,8);
+        p.edit().putString("secondParentPendingToken",token)
+                .putString("secondParentPendingId","")
+                .putBoolean("secondParentSetupPending",true)
+                .putLong("secondParentSetupAt",System.currentTimeMillis())
+                .apply();
+        List<ChildDevice> devices=DeviceStore.getAllDevices(this);
+        JSONArray arr=new JSONArray();
+        for(ChildDevice d:devices){
+            if(d!=null){
+                JSONObject j=new JSONObject();
+                try{
+                    j.put("id",d.id);
+                    j.put("name",d.nickname);
+                    j.put("icon",d.icon);
+                    j.put("ip",d.ip);
+                    j.put("token",token);
+                }catch(Exception ignored){}
+                arr.put(j);
+            }
+        }
+        return "family-link://add-parent?p1Id="+Uri.encode(p1Id)+"&p1Name="+Uri.encode(p1Name)+"&p1Ip="+Uri.encode(p1Ip)+"&token="+Uri.encode(token)+"&devices="+Uri.encode(arr.toString())+"&created="+System.currentTimeMillis();
+    }
+    void handleAddParentInvite(Uri u){
+        String fromName=u.getQueryParameter("p1Name");
+        if(fromName==null)fromName=u.getQueryParameter("fromName");
+        String fromId=u.getQueryParameter("p1Id");
+        if(fromId==null)fromId=u.getQueryParameter("fromId");
+        String token=u.getQueryParameter("token");
+        String rawDevices=u.getQueryParameter("devices");
+        SharedPreferences p=getSharedPreferences("p",0);
+        p.edit().putString("invitingParentName",fromName==null?"Parent 1":fromName)
+                .putString("invitingParentId",fromId==null?"":fromId)
+                .putString("importedInviteToken",token==null?"":token)
+                .putBoolean("secondParentInviteImported",true)
+                .putString("role","parent")
+                .apply();
+        List<ChildDevice> imported=new ArrayList<>();
+        if(rawDevices!=null&&rawDevices.length()>0){
+            try{
+                JSONArray arr=new JSONArray(rawDevices);
+                for(int i=0;i<arr.length();i++){
+                    JSONObject j=arr.getJSONObject(i);
+                    ChildDevice d=new ChildDevice();
+                    d.id=j.optString("id","child-"+UUID.randomUUID().toString());
+                    d.nickname=j.optString("name","Child tablet");
+                    d.icon=j.optString("icon","\uD83D\uDCFA");
+                    d.ip=j.optString("ip","");
+                    d.inviteToken=j.optString("token",token!=null?token:"");
+                    d.isWaitingHandshake=true;
+                    imported.add(d);
+                }
+            }catch(Exception ignored){}
+        }
+        DeviceStore.importDevicesFromInvite(this,imported);
+        toast("Imported "+imported.size()+" devices from "+(fromName!=null?fromName:"Parent 1"));
+        showHomeScreen();
+    }
+    void showSecondParentImportScreen(){showHomeScreen();}
 
-    void showDeviceHubScreen(){
-        base("Parental-Link");
-        currentScreen="device_hub";
-        List<ChildDevice> devices = DeviceStore.getAllDevices(this);
+    void showDeviceHubScreen(){showHomeScreen();}
 
-        LinearLayout topBar = new LinearLayout(this);
+    void showHomeScreen(){
+        base("Home");
+        currentScreen="home";
+        List<ChildDevice> devices=DeviceStore.getAllDevices(this);
+
+        LinearLayout topBar=new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(UiFactory.dp(this, 4), UiFactory.dp(this, 4), UiFactory.dp(this, 4), UiFactory.dp(this, 8));
+        topBar.setPadding(UiFactory.dp(this,4),UiFactory.dp(this,4),UiFactory.dp(this,4),UiFactory.dp(this,8));
 
-        TextView titleTv = tv("Devices (" + devices.size() + "/10)", 16);
+        TextView titleTv=tv("Supervised Devices ("+devices.size()+"/10)",17);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-        topBar.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        topBar.addView(titleTv,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
 
-        if (DeviceStore.canAddDevice(this)) {
-            Button addBtn = UiFactory.primaryButton(this, "+ Add Device");
+        if(DeviceStore.canAddDevice(this)){
+            Button addBtn=UiFactory.primaryButton(this,"+ Pair device");
             addBtn.setTextSize(12);
-            addBtn.setPadding(UiFactory.dp(this, 12), 0, UiFactory.dp(this, 12), 0);
-            addBtn.setOnClickListener(v -> showParentConnection(""));
-            topBar.addView(addBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(this, 36)));
+            addBtn.setPadding(UiFactory.dp(this,12),0,UiFactory.dp(this,12),0);
+            addBtn.setOnClickListener(v->showParentConnection(""));
+            topBar.addView(addBtn,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,36)));
         }
         root.addView(topBar);
 
-        if (devices.isEmpty()) {
-            TextView empty = UiFactory.mutedText(this, "No child devices paired yet.\nTap '+ Add Device' to connect your first tablet or phone.", 14);
+        int waiting=DeviceStore.getWaitingDevicesCount(this);
+        if(waiting>0){
+            LinearLayout alertCard=new LinearLayout(this);
+            alertCard.setOrientation(LinearLayout.HORIZONTAL);
+            alertCard.setGravity(Gravity.CENTER_VERTICAL);
+            alertCard.setPadding(UiFactory.dp(this,12),UiFactory.dp(this,10),UiFactory.dp(this,12),UiFactory.dp(this,10));
+            alertCard.setBackground(UiFactory.actionShape(this,Color.argb(30,234,179,8),12,Color.rgb(234,179,8)));
+            LinearLayout.LayoutParams aclp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            aclp.setMargins(0,0,0,UiFactory.dp(this,10));
+            alertCard.setLayoutParams(aclp);
+            TextView alertTv=tv("\uD83D\uDFE1 2nd Parent Setup: "+waiting+" device(s) waiting for automatic handshake on local Wi-Fi.",13);
+            alertTv.setTextColor(Color.rgb(180,120,0));
+            alertCard.addView(alertTv);
+            root.addView(alertCard);
+        }
+
+        if(devices.isEmpty()){
+            TextView empty=UiFactory.mutedText(this,"No child devices paired yet.\nTap '+ Pair device' to connect your first tablet or phone.",14);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UiFactory.dp(this, 40), 0, UiFactory.dp(this, 40));
+            empty.setPadding(0,UiFactory.dp(this,40),0,UiFactory.dp(this,40));
             root.addView(empty);
             return;
         }
 
-        for (ChildDevice d : devices) {
+        for(ChildDevice d:devices){
             root.addView(buildDeviceHubCard(d));
         }
     }
 
-    View buildDeviceHubCard(ChildDevice d) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(UiFactory.dp(this, 12), UiFactory.dp(this, 10), UiFactory.dp(this, 12), UiFactory.dp(this, 10));
-        card.setBackground(UiFactory.actionShape(this, UiFactory.panel(this), 16, UiFactory.border(this)));
-
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, 0, 0, UiFactory.dp(this, 10));
+    View buildDeviceHubCard(ChildDevice d){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(UiFactory.dp(this,14),UiFactory.dp(this,12),UiFactory.dp(this,14),UiFactory.dp(this,12));
+        card.setBackground(UiFactory.actionShape(this,UiFactory.panel(this),16,UiFactory.border(this)));
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0,0,0,UiFactory.dp(this,12));
         card.setLayoutParams(clp);
 
+        LinearLayout topRow=new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
         // Avatar Icon with Status Dot
-        FrameLayout avatarFrame = new FrameLayout(this);
-        TextView iv = tv(deviceIconEmoji(d.icon), 28);
+        FrameLayout avatarFrame=new FrameLayout(this);
+        TextView iv=tv(deviceIconEmoji(d.icon),30);
         iv.setGravity(Gravity.CENTER);
         iv.setIncludeFontPadding(false);
-        iv.setBackground(UiFactory.actionShape(this, UiFactory.panel2(this), 14, UiFactory.border(this)));
-        FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(UiFactory.dp(this, 54), UiFactory.dp(this, 54));
-        avatarFrame.addView(iv, ivLp);
+        iv.setPadding(0,0,0,0);
+        iv.setBackground(UiFactory.actionShape(this,UiFactory.panel2(this),14,UiFactory.border(this)));
+        FrameLayout.LayoutParams ivLp=new FrameLayout.LayoutParams(UiFactory.dp(this,56),UiFactory.dp(this,56));
+        avatarFrame.addView(iv,ivLp);
 
-        long now = System.currentTimeMillis();
-        boolean online = d.lastStatusMs > 0 && now - d.lastStatusMs < 10L * 60L * 1000L;
-        TextView dot = new TextView(this);
-        dot.setBackground(UiFactory.rounded(this, online ? UiFactory.green() : (d.pairingMismatch ? UiFactory.red() : Color.rgb(150, 160, 175)), 99));
-        FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(UiFactory.dp(this, 12), UiFactory.dp(this, 12));
-        dotLp.gravity = Gravity.BOTTOM | Gravity.RIGHT;
-        dotLp.setMargins(0, 0, UiFactory.dp(this, 2), UiFactory.dp(this, 2));
-        avatarFrame.addView(dot, dotLp);
+        long now=System.currentTimeMillis();
+        boolean waiting=d.isWaitingFirstConnect();
+        boolean online=!waiting&&d.lastStatusMs>0&&now-d.lastStatusMs<10L*60L*1000L;
+        int statusColor=waiting?Color.rgb(234,179,8):(online?UiFactory.green():(d.pairingMismatch?UiFactory.red():Color.rgb(150,160,175)));
 
-        LinearLayout.LayoutParams aflp = new LinearLayout.LayoutParams(UiFactory.dp(this, 56), UiFactory.dp(this, 56));
-        aflp.setMargins(0, 0, UiFactory.dp(this, 12), 0);
-        card.addView(avatarFrame, aflp);
+        TextView dot=new TextView(this);
+        dot.setBackground(UiFactory.rounded(this,statusColor,99));
+        FrameLayout.LayoutParams dotLp=new FrameLayout.LayoutParams(UiFactory.dp(this,12),UiFactory.dp(this,12));
+        dotLp.gravity=Gravity.BOTTOM|Gravity.RIGHT;
+        dotLp.setMargins(0,0,UiFactory.dp(this,2),UiFactory.dp(this,2));
+        avatarFrame.addView(dot,dotLp);
 
-        // Content Column
-        LinearLayout contentBox = new LinearLayout(this);
-        contentBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams aflp=new LinearLayout.LayoutParams(UiFactory.dp(this,58),UiFactory.dp(this,58));
+        aflp.setMargins(0,0,UiFactory.dp(this,12),0);
+        topRow.addView(avatarFrame,aflp);
 
-        // Row 1: Nickname & Time/Status
-        LinearLayout r1 = new LinearLayout(this);
-        r1.setOrientation(LinearLayout.HORIZONTAL);
-        r1.setGravity(Gravity.CENTER_VERTICAL);
-        TextView nameTv = tv(d.nickname != null ? d.nickname : "Child tablet", 16);
+        // Name and Status Column
+        LinearLayout nameCol=new LinearLayout(this);
+        nameCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout nameRow=new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView nameTv=tv(d.nickname!=null?d.nickname:"Child tablet",17);
         nameTv.setTypeface(Typeface.DEFAULT_BOLD);
-        r1.addView(nameTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        nameRow.addView(nameTv,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
 
-        String timeStr = d.lastStatusMs > 0 ? elapsedMinutesText((now - d.lastStatusMs) / 60000) + " ago" : "offline";
-        TextView timeTv = UiFactory.mutedText(this, timeStr, 12);
-        r1.addView(timeTv);
-        contentBox.addView(r1);
+        String timeStr=waiting?"Waiting for connection":(d.lastStatusMs>0?elapsedMinutesText((now-d.lastStatusMs)/60000)+" ago":"offline");
+        TextView timeTv=UiFactory.mutedText(this,timeStr,12);
+        nameRow.addView(timeTv);
+        nameCol.addView(nameRow);
 
-        // Row 2: Request badge or Latest message preview
-        if (d.lastUnlockRequestAt > 0 && d.lastUnlockRequestReason != null && d.lastUnlockRequestReason.length() > 0) {
-            LinearLayout reqPill = new LinearLayout(this);
-            reqPill.setOrientation(LinearLayout.HORIZONTAL);
-            reqPill.setGravity(Gravity.CENTER_VERTICAL);
-            reqPill.setPadding(UiFactory.dp(this, 8), UiFactory.dp(this, 3), UiFactory.dp(this, 8), UiFactory.dp(this, 3));
-            reqPill.setBackground(UiFactory.actionShape(this, Color.argb(35, 239, 68, 68), 8, Color.rgb(239, 68, 68)));
-            TextView reqTv = tv("\u26A0\uFE0F Asked: " + d.lastUnlockRequestReason, 12);
-            reqTv.setTextColor(Color.rgb(220, 38, 38));
-            reqPill.addView(reqTv);
-            LinearLayout.LayoutParams rplp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rplp.setMargins(0, UiFactory.dp(this, 4), 0, UiFactory.dp(this, 4));
-            contentBox.addView(reqPill, rplp);
-        } else if (d.lastChatMessage != null && d.lastChatMessage.length() > 0) {
-            TextView chatTv = UiFactory.mutedText(this, "\uD83D\uDCAC " + d.lastChatMessage, 13);
+        if(waiting){
+            TextView wTv=tv("\uD83D\uDFE1 Waiting for automatic handshake",13);
+            wTv.setTextColor(Color.rgb(180,120,0));
+            wTv.setPadding(0,UiFactory.dp(this,3),0,0);
+            nameCol.addView(wTv);
+        } else if(d.lastUnlockRequestAt>0&&d.lastUnlockRequestReason!=null&&d.lastUnlockRequestReason.length()>0){
+            TextView reqTv=tv("\u26A0\uFE0F Asked: "+d.lastUnlockRequestReason,13);
+            reqTv.setTextColor(Color.rgb(220,38,38));
+            reqTv.setTypeface(Typeface.DEFAULT_BOLD);
+            reqTv.setPadding(0,UiFactory.dp(this,3),0,0);
+            nameCol.addView(reqTv);
+        } else if(d.lastChatMessage!=null&&d.lastChatMessage.length()>0){
+            TextView chatTv=UiFactory.mutedText(this,"\uD83D\uDCAC "+d.lastChatMessage,13);
             chatTv.setMaxLines(1);
             chatTv.setEllipsize(TextUtils.TruncateAt.END);
-            chatTv.setPadding(0, UiFactory.dp(this, 2), 0, UiFactory.dp(this, 2));
-            contentBox.addView(chatTv);
+            chatTv.setPadding(0,UiFactory.dp(this,2),0,0);
+            nameCol.addView(chatTv);
         } else {
-            String appText = d.currentApp != null && d.currentApp.length() > 0 && !"Unavailable".equals(d.currentApp) ? d.currentApp : "Idle";
-            TextView appTv = UiFactory.mutedText(this, "\uD83D\uDCF1 " + appText, 13);
+            String appText=d.currentApp!=null&&d.currentApp.length()>0&&!"Unavailable".equals(d.currentApp)?d.currentApp:"Idle";
+            TextView appTv=UiFactory.mutedText(this,"\uD83D\uDCF1 "+appText,13);
             appTv.setMaxLines(1);
             appTv.setEllipsize(TextUtils.TruncateAt.END);
-            contentBox.addView(appTv);
+            nameCol.addView(appTv);
+        }
+        topRow.addView(nameCol,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        card.addView(topRow);
+
+        // Unlock Request Action Buttons (if pending)
+        if(!waiting&&d.lastUnlockRequestAt>0&&d.lastUnlockRequestReason!=null&&d.lastUnlockRequestReason.length()>0){
+            LinearLayout reqBox=new LinearLayout(this);
+            reqBox.setOrientation(LinearLayout.HORIZONTAL);
+            reqBox.setPadding(0,UiFactory.dp(this,8),0,0);
+            Button approve=UiFactory.primaryButton(this,"Approve (15m)");
+            approve.setTextSize(12);
+            Button deny=btn("Deny");
+            deny.setTextSize(12);
+            deny.setTextColor(UiFactory.red());
+            reqBox.addView(approve,new LinearLayout.LayoutParams(0,UiFactory.dp(this,36),1));
+            LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(0,UiFactory.dp(this,36),1);
+            dlp.setMargins(UiFactory.dp(this,8),0,0,0);
+            reqBox.addView(deny,dlp);
+            approve.setOnClickListener(v->{
+                DeviceStore.setActiveDeviceId(this,d.id);
+                loadLatestSavedChild();
+                cmdWithCallback("enable_use","15",resp->{
+                    toast("Approved 15m unlock");
+                    d.lastUnlockRequestReason="";
+                    d.lastUnlockRequestAt=0;
+                    DeviceStore.saveOrUpdateDevice(this,d);
+                    showHomeScreen();
+                },err->toast("Failed to approve"));
+            });
+            deny.setOnClickListener(v->{
+                DeviceStore.setActiveDeviceId(this,d.id);
+                loadLatestSavedChild();
+                cmdWithCallback("snooze_ask_parent","30",resp->{
+                    toast("Request dismissed");
+                    d.lastUnlockRequestReason="";
+                    d.lastUnlockRequestAt=0;
+                    DeviceStore.saveOrUpdateDevice(this,d);
+                    showHomeScreen();
+                },err->toast("Failed to dismiss"));
+            });
+            card.addView(reqBox);
         }
 
-        // Row 3: Glance Stats (Active app time, battery)
-        StringBuilder stats = new StringBuilder();
-        stats.append("\u23F3 ").append(d.todayMinutes).append("m active today");
-        if (d.battery >= 0) {
-            stats.append(" \u2022 ").append(d.isCharging ? "\uD83D\uDD0C " : "\uD83D\uDD0B ").append(d.battery).append("%");
+        // Telemetry Row
+        if(!waiting){
+            StringBuilder stats=new StringBuilder();
+            stats.append("\u23F3 ").append(d.todayMinutes).append("m active today");
+            if(d.battery>=0){
+                stats.append(" \u2022 ").append(d.isCharging?"\uD83D\uDD0C ":"\uD83D\uDD0B ").append(d.battery).append("%");
+            }
+            if(d.wifiBars>=0){
+                stats.append(" \u2022 \uD83D\uDCF6 Wi-Fi");
+            }
+            TextView statsTv=UiFactory.mutedText(this,stats.toString(),11);
+            statsTv.setPadding(0,UiFactory.dp(this,8),0,0);
+            card.addView(statsTv);
         }
-        TextView statsTv = UiFactory.mutedText(this, stats.toString(), 11);
-        statsTv.setPadding(0, UiFactory.dp(this, 2), 0, 0);
-        contentBox.addView(statsTv);
 
-        card.addView(contentBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // Action Toolbar
+        LinearLayout actionsRow=new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setPadding(0,UiFactory.dp(this,8),0,0);
+        Button chatBtn=iconTextButton("ic_proto_chat","Chat");
+        chatBtn.setTextSize(12);
+        Button dashBtn=iconTextButton("ic_proto_settings","Dashboard");
+        dashBtn.setTextSize(12);
+        actionsRow.addView(chatBtn,new LinearLayout.LayoutParams(0,UiFactory.dp(this,36),1));
+        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(0,UiFactory.dp(this,36),1);
+        dlp.setMargins(UiFactory.dp(this,8),0,0,0);
+        actionsRow.addView(dashBtn,dlp);
+        card.addView(actionsRow);
 
-        card.setOnClickListener(v -> {
-            DeviceStore.setActiveDeviceId(this, d.id);
+        chatBtn.setOnClickListener(v->{
+            DeviceStore.setActiveDeviceId(this,d.id);
+            loadLatestSavedChild();
+            showQuickChatScreen();
+        });
+        dashBtn.setOnClickListener(v->{
+            DeviceStore.setActiveDeviceId(this,d.id);
             loadLatestSavedChild();
             showJavaDashboardPrototype();
         });
 
-        card.setOnLongClickListener(v -> {
+        card.setOnClickListener(v->{
+            DeviceStore.setActiveDeviceId(this,d.id);
+            loadLatestSavedChild();
+            if(d.isWaitingFirstConnect()){
+                showParentConnection("",d.ip);
+            } else {
+                showJavaDashboardPrototype();
+            }
+        });
+
+        card.setOnLongClickListener(v->{
             showDeviceHubOptionsDialog(d);
             return true;
         });
@@ -1312,20 +1619,20 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    void showDeviceHubOptionsDialog(ChildDevice d) {
-        String[] options = {"\uD83D\uDCCA Open Dashboard", "\uD83D\uDCAC Open Chat", "\u270F\uFE0F Edit Device Name & Icon", "\uD83D\uDDD1\uFE0F Remove Device"};
+    void showDeviceHubOptionsDialog(ChildDevice d){
+        String[] options={"\uD83D\uDCCA Open Dashboard","\uD83D\uDCAC Open Chat","\u270F\uFE0F Edit Device Name & Icon","\uD83D\uDDD1\uFE0F Remove Device"};
         new AlertDialog.Builder(this)
-            .setTitle(deviceIconEmoji(d.icon) + " " + d.nickname)
-            .setItems(options, (dialog, which) -> {
-                DeviceStore.setActiveDeviceId(this, d.id);
+            .setTitle(deviceIconEmoji(d.icon)+" "+d.nickname)
+            .setItems(options,(dialog,which)->{
+                DeviceStore.setActiveDeviceId(this,d.id);
                 loadLatestSavedChild();
-                if (which == 0) {
+                if(which==0){
                     showJavaDashboardPrototype();
-                } else if (which == 1) {
+                }else if(which==1){
                     showQuickChatScreen();
-                } else if (which == 2) {
+                }else if(which==2){
                     askDeviceDetails(false);
-                } else if (which == 3) {
+                }else if(which==3){
                     confirmRemoveDeviceDirect(d.nickname);
                 }
             }).show();

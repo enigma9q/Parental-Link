@@ -23,6 +23,12 @@ public class ChildDevice {
     public long lastChatTime;
     public boolean pairingMismatch;
     public String remoteVersion;
+    public boolean isWaitingHandshake;
+    public String inviteToken;
+
+    public boolean isWaitingFirstConnect() {
+        return isWaitingHandshake || parentKeyBase64 == null || parentKeyBase64.trim().length() == 0;
+    }
 
     public ChildDevice() {
         this.id = "child-" + java.util.UUID.randomUUID().toString();
@@ -58,6 +64,8 @@ public class ChildDevice {
             j.put("lastChatTime", lastChatTime);
             j.put("pairingMismatch", pairingMismatch);
             j.put("remoteVersion", remoteVersion != null ? remoteVersion : "");
+            j.put("isWaitingHandshake", isWaitingHandshake);
+            j.put("inviteToken", inviteToken != null ? inviteToken : "");
         } catch (Exception ignored) {}
         return j;
     }
@@ -85,6 +93,8 @@ public class ChildDevice {
         d.lastChatTime = j.optLong("lastChatTime", 0);
         d.pairingMismatch = j.optBoolean("pairingMismatch", false);
         d.remoteVersion = j.optString("remoteVersion", "");
+        d.isWaitingHandshake = j.optBoolean("isWaitingHandshake", false);
+        d.inviteToken = j.optString("inviteToken", "");
         return d;
     }
 }
