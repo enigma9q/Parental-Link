@@ -3,12 +3,15 @@ package com.enigma.familylinklite.storage;
 import android.content.Context;
 import android.content.SharedPreferences;
 import com.enigma.familylinklite.core.AppConfig;
+import com.enigma.familylinklite.devices.ChildDevice;
 import java.util.Base64;
 
 public final class SavedConnection {
+    private final Context context;
     private final SharedPreferences prefs;
 
     public SavedConnection(Context context) {
+        this.context = context;
         this.prefs = context.getSharedPreferences(AppConfig.PREFS, 0);
     }
 
@@ -19,7 +22,9 @@ public final class SavedConnection {
     public String localDeviceId() { return prefs.getString("localDeviceId", ""); }
 
     public boolean hasParentConnection() {
-        return "parent".equals(role()) && childIp().length() > 0 && parentKeyBase64().length() > 0;
+        if (!"parent".equals(role())) return false;
+        if (DeviceStore.count(context) > 0) return true;
+        return childIp().length() > 0 && parentKeyBase64().length() > 0 && !prefs.getBoolean("childDeviceRemoved", false);
     }
 
     public byte[] parentKeyBytesOrNull() {
@@ -40,14 +45,33 @@ public final class SavedConnection {
                 .putString("role", "parent")
                 .putString("childIp", ip)
                 .putString("parentKey", parentKeyBase64)
+                .putBoolean("childDeviceRemoved", false)
                 .apply();
+        ChildDevice d = DeviceStore.getActiveDevice(context);
+        if (d == null) {
+            d = new ChildDevice();
+            d.nickname = prefs.getString("childNickname", "Child tablet");
+            d.icon = prefs.getString("childIcon", "\uD83D\uDCFA");
+        }
+        d.ip = ip;
+        d.parentKeyBase64 = parentKeyBase64;
+        DeviceStore.saveOrUpdateDevice(context, d);
     }
 
     public void saveChildIp(String ip) {
         prefs.edit().putString("childIp", ip).apply();
+        ChildDevice d = DeviceStore.getActiveDevice(context);
+        if (d != null) {
+            d.ip = ip;
+            DeviceStore.saveOrUpdateDevice(context, d);
+        }
     }
 
     public void forgetChild() {
+        ChildDevice active = DeviceStore.getActiveDevice(context);
+        if (active != null) {
+            DeviceStore.removeDevice(context, active.id);
+        }
         prefs.edit()
                 .remove("childIp")
                 .remove("parentKey")
@@ -62,6 +86,8 @@ public final class SavedConnection {
                 .remove("childUnlockRequestPending")
                 .remove("lastParentChat")
                 .remove("lastQuickChildStatus")
+                .putBoolean("childDeviceRemoved", true)
                 .apply();
     }
 }
+

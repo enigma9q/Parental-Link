@@ -31,80 +31,142 @@ public class ParentMonitorService extends Service{
 
     void pollChildStatus(){
         try{
-            SavedConnection c=new SavedConnection(this);
-            if(!c.hasParentConnection())return;
-            byte[] key=c.parentKeyBytesOrNull();
-            if(key==null)return;
-            new CommandClient(this).send(c.childIp(),key,"hello","",resp->{applyHello(resp);refreshNotification();pollChatStatus(c,key);},err->{refreshNotification();});
+            java.util.List<com.enigma.familylinklite.devices.ChildDevice> devices = com.enigma.familylinklite.storage.DeviceStore.getAllDevices(this);
+            if(devices.isEmpty()){
+                SavedConnection c=new SavedConnection(this);
+                if(!c.hasParentConnection())return;
+                byte[] key=c.parentKeyBytesOrNull();
+                if(key==null)return;
+                new CommandClient(this).send(c.childIp(),key,"hello","",resp->{applyHello(resp, null);refreshNotification();pollChatStatus(c.childIp(),key,null);},err->{refreshNotification();});
+                return;
+            }
+            for(com.enigma.familylinklite.devices.ChildDevice d : devices){
+                if(d.ip == null || d.ip.length() == 0 || d.parentKeyBase64 == null || d.parentKeyBase64.length() == 0) continue;
+                byte[] key = null;
+                try { key = java.util.Base64.getDecoder().decode(d.parentKeyBase64); } catch(Exception ignored){}
+                if(key == null) continue;
+                final byte[] fKey = key;
+                final com.enigma.familylinklite.devices.ChildDevice dev = d;
+                new CommandClient(this).send(d.ip, key, "hello", "", resp -> {
+                    applyHello(resp, dev);
+                    refreshNotification();
+                    pollChatStatus(dev.ip, fKey, dev);
+                }, err -> refreshNotification());
+            }
         }catch(Exception ignored){}
     }
 
-    void pollChatStatus(SavedConnection c,byte[] key){
-        new CommandClient(this).send(c.childIp(),key,"chat_status","",resp->{String compact=compactChatStatus(resp);android.content.SharedPreferences p=getSharedPreferences("p",0);String old=p.getString("lastQuickChildStatus","");if(compact.length()>0&&!compact.equals(old)){p.edit().putString("lastQuickChildStatus",compact).apply();showParentNotice("Chat reply",compact);}refreshNotification();},err->{});
+    void pollChatStatus(String ip, byte[] key, com.enigma.familylinklite.devices.ChildDevice dev){
+        new CommandClient(this).send(ip, key, "chat_status", "", resp -> {
+            String compact = compactChatStatus(resp);
+            if(compact.length() > 0){
+                String old = dev != null ? dev.lastChatMessage : getSharedPreferences("p", 0).getString("lastQuickChildStatus", "");
+                if(!compact.equals(old)){
+                    if(dev != null){
+                        dev.lastChatMessage = compact;
+                        dev.lastChatTime = System.currentTimeMillis();
+                        com.enigma.familylinklite.storage.DeviceStore.saveOrUpdateDevice(this, dev);
+                        showParentNotice(dev.nickname + " chat reply", compact);
+                    } else {
+                        getSharedPreferences("p", 0).edit().putString("lastQuickChildStatus", compact).apply();
+                        showParentNotice("Chat reply", compact);
+                    }
+                }
+            }
+            refreshNotification();
+        }, err -> {});
     }
 
-    void applyHello(String resp){
+    void applyHello(String resp, com.enigma.familylinklite.devices.ChildDevice dev){
         android.content.SharedPreferences p=getSharedPreferences("p",0);
         android.content.SharedPreferences.Editor ed=p.edit();
         boolean requested=p.getBoolean("childUnlockRequestPending",false);
         String reason=p.getString("childUnlockRequestReason","limitation");
         long askAt=p.getLong("childUnlockRequestAt",System.currentTimeMillis());
+        int batt = -1; boolean charging = false; int wifi = -1;
+        String curApp = ""; long todayMins = -1;
+
         for(String line:(resp==null?"":resp).split("\\n")){
             if(line.startsWith("VERSION:"))ed.putString("remoteVersion",line.substring(8).trim());
             else if(line.startsWith("PERMISSIONS:"))ed.putString("remotePermissions",line.substring(12).trim());
             else if(line.startsWith("DND:"))ed.putString("remoteDnd",line.substring(4).trim());
-            else if(line.startsWith("BATTERY:")){try{ed.putInt("remoteBattery",Integer.parseInt(line.substring(8).trim()));}catch(Exception ignored){}}
-            else if(line.startsWith("CHARGING:"))ed.putBoolean("remoteCharging",Boolean.parseBoolean(line.substring(9).trim()));
-            else if(line.startsWith("WIFI_BARS:")){try{ed.putInt("remoteWifiBars",Integer.parseInt(line.substring(10).trim()));}catch(Exception ignored){}}
+            else if(line.startsWith("BATTERY:")){try{batt=Integer.parseInt(line.substring(8).trim());ed.putInt("remoteBattery",batt);}catch(Exception ignored){}}
+            else if(line.startsWith("CHARGING:")){charging=Boolean.parseBoolean(line.substring(9).trim());ed.putBoolean("remoteCharging",charging);}
+            else if(line.startsWith("WIFI_BARS:")){try{wifi=Integer.parseInt(line.substring(10).trim());ed.putInt("remoteWifiBars",wifi);}catch(Exception ignored){}}
+            else if(line.startsWith("CURRENT_APP:")){curApp=line.substring(12).trim();ed.putString("lastCurrentApp",curApp);}
+            else if(line.startsWith("USAGE_TOTAL_MINUTES:")){try{todayMins=Long.parseLong(line.substring(20).trim());ed.putLong("todayMinutes",todayMins);}catch(Exception ignored){}}
             else if(line.startsWith("ASK_PARENT_REQUESTED:")){requested=Boolean.parseBoolean(line.substring(21).trim());ed.putBoolean("childUnlockRequestPending",requested);}
             else if(line.startsWith("ASK_PARENT_REASON:")){reason=line.substring(18).trim();ed.putString("childUnlockRequestReason",reason);}
             else if(line.startsWith("ASK_PARENT_AT:")){try{askAt=Long.parseLong(line.substring(14).trim());ed.putLong("childUnlockRequestAt",askAt);}catch(Exception ignored){}}
         }
         ed.putLong("lastStatusMs",System.currentTimeMillis()).apply();
+
+        if(dev != null){
+            dev.lastStatusMs = System.currentTimeMillis();
+            if(batt >= 0) dev.battery = batt;
+            dev.isCharging = charging;
+            if(wifi >= 0) dev.wifiBars = wifi;
+            if(curApp.length() > 0) dev.currentApp = curApp;
+            if(todayMins >= 0) dev.todayMinutes = todayMins;
+            if(requested){
+                dev.lastUnlockRequestReason = reason;
+                dev.lastUnlockRequestAt = askAt;
+            } else {
+                dev.lastUnlockRequestReason = "";
+                dev.lastUnlockRequestAt = 0;
+            }
+            com.enigma.familylinklite.storage.DeviceStore.saveOrUpdateDevice(this, dev);
+        }
+
         if(requested){
             long alerted=p.getLong("lastParentUnlockAlertAt",0);
-            if(askAt!=alerted){p.edit().putLong("lastParentUnlockAlertAt",askAt).apply();showParentNotice("Unlock request",reason);}
+            if(askAt!=alerted){
+                p.edit().putLong("lastParentUnlockAlertAt",askAt).apply();
+                String targetTitle = (dev != null ? dev.nickname : "Child") + " unlock request";
+                showParentNotice(targetTitle, reason);
+            }
         }
     }
 
     String compactChatStatus(String resp){if(resp==null)return "";for(String line:resp.split("\\n")){if(line.startsWith("Child action:"))return line.substring("Child action:".length()).trim();if(line.startsWith("Last child reply:"))return line.substring("Last child reply:".length()).trim();if(line.startsWith("Last child chat:"))return line.substring("Last child chat:".length()).trim();}return "";}
-    void refreshNotification(){try{android.content.SharedPreferences p=getSharedPreferences("p",0);startForeground(NOTIFICATION_ID,notification(notificationTitle(p),notificationSummary(p),true));}catch(Exception ignored){}}
+    void refreshNotification(){try{android.content.SharedPreferences p=getSharedPreferences("p",0);startForeground(NOTIFICATION_ID,notification(notificationTitle(p),notificationSummary(p),true));}catch(Exception ignored){}catch(Error ignored){}}
     void showParentNotice(String title,String text){try{NotificationManager nm=getSystemService(NotificationManager.class);String ch="parent_alerts_v2";if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(ch,"Parental-Link parent alerts",NotificationManager.IMPORTANCE_HIGH);c.enableVibration(true);nm.createNotificationChannel(c);}Intent i=new Intent(this,MainActivity.class);PendingIntent pi=PendingIntent.getActivity(this,31,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,ch):new Notification.Builder(this);b.setContentTitle(title).setContentText(firstLine(text)).setStyle(new Notification.BigTextStyle().bigText(text)).setSmallIcon(R.drawable.ic_notification_link).setLargeIcon(BitmapFactory.decodeResource(getResources(),R.mipmap.ic_launcher)).setContentIntent(pi).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE);nm.notify(31,b.build());}catch(Exception ignored){}}
 
     String notificationTitle(android.content.SharedPreferences p){
-        String childIp=p.getString("childIp","").trim();
-        String parentKey=p.getString("parentKey","").trim();
-        boolean removed=p.getBoolean("childDeviceRemoved",false);
-        if(childIp.length()==0||parentKey.length()==0||removed)return "P-L Devices: none paired";
-        long last=p.getLong("lastStatusMs",0);
-        long age=last>0?System.currentTimeMillis()-last:Long.MAX_VALUE;
-        boolean connected=last>0&&age<=10L*60L*1000L;
-        return connected?"P-L Devices: 1 connected":"P-L Devices: 1 unavailable";
+        java.util.List<com.enigma.familylinklite.devices.ChildDevice> devices = com.enigma.familylinklite.storage.DeviceStore.getAllDevices(this);
+        int total = devices.size();
+        if(total == 0){
+            String childIp=p.getString("childIp","").trim();
+            String parentKey=p.getString("parentKey","").trim();
+            boolean removed=p.getBoolean("childDeviceRemoved",false);
+            if(childIp.length()==0||parentKey.length()==0||removed)return "P-L Devices: none paired";
+            return "P-L Devices: 1 paired";
+        }
+        int online = 0;
+        long now = System.currentTimeMillis();
+        for(com.enigma.familylinklite.devices.ChildDevice d : devices){
+            if(d.lastStatusMs > 0 && now - d.lastStatusMs < 10L*60L*1000L) online++;
+        }
+        return "P-L Devices: " + online + " of " + total + " online";
     }
 
     String notificationSummary(android.content.SharedPreferences p){
-        String multi=p.getString("devicesNotificationSummary","").trim();
-        String childIp=p.getString("childIp","").trim();
-        String parentKey=p.getString("parentKey","").trim();
-        boolean removed=p.getBoolean("childDeviceRemoved",false);
-        boolean mismatch=p.getBoolean("pairingMismatch",false);
-        boolean removalPending=p.getBoolean("childRemovalRequested",false)||p.getBoolean("childRemovalPending",false);
-        if(mismatch)return "Possible pairing mismatch\nTap to troubleshoot or remove stale device";
-        if(p.getBoolean("childUnlockRequestPending",false)){return "Unlock request - "+p.getString("childUnlockRequestReason","limitation");}
-        if(childIp.length()==0||parentKey.length()==0||removed){
-            if(removalPending)return "Child removal pending";
-            return "No paired child device";
+        java.util.List<com.enigma.familylinklite.devices.ChildDevice> devices = com.enigma.familylinklite.storage.DeviceStore.getAllDevices(this);
+        if(devices.isEmpty()) return "No paired child devices";
+        StringBuilder sb = new StringBuilder();
+        long now = System.currentTimeMillis();
+        for(int i = 0; i < devices.size(); i++){
+            com.enigma.familylinklite.devices.ChildDevice d = devices.get(i);
+            boolean online = d.lastStatusMs > 0 && now - d.lastStatusMs < 10L*60L*1000L;
+            if(i > 0) sb.append(" \u2022 ");
+            sb.append(normalDeviceIcon(d.icon)).append(" ").append(d.nickname).append(": ");
+            if(!online) sb.append("offline");
+            else sb.append(d.todayMinutes).append("m");
+            if(d.lastUnlockRequestAt > 0 && d.lastUnlockRequestReason.length() > 0){
+                sb.append(" (\u26A0\uFE0F unlock request)");
+            }
         }
-        String nick=p.getString("childNickname","Child tablet");
-        String icon=normalDeviceIcon(p.getString("childIcon","\uD83D\uDCFA"));
-        long last=p.getLong("lastStatusMs",0);
-        long age=last>0?System.currentTimeMillis()-last:Long.MAX_VALUE;
-        boolean connected=last>0&&age<=10L*60L*1000L;
-        if(multi.length()>0&&connected)return multi;
-        if(!connected){
-            return icon+" "+nick+" - Not connected";
-        }
-        return icon+" "+nick+" - Online - "+powerStatus(p)+" - "+dndStatus(p);
+        return sb.toString();
     }
 
     String powerStatus(android.content.SharedPreferences p){int battery=p.getInt("remoteBattery",-1);boolean charging=p.getBoolean("remoteCharging",false);return (charging?"\uD83D\uDD0C":"\uD83D\uDD0B")+(battery>=0?battery+"%":"--");}
