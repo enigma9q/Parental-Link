@@ -106,13 +106,14 @@ public final class ChatStore {
         String[] lines = old.length() == 0 ? new String[0] : old.split("\\n");
 
         String normMsg = normalizeText(msg.text);
+        if (normMsg.length() == 0) return;
 
-        // Deduplication check: check if the same sender + normalized text was recorded recently
-        for (int i = lines.length - 1; i >= Math.max(0, lines.length - 8); i--) {
+        // Strict deduplication check: check if the same text or normalized content was recorded recently
+        for (int i = lines.length - 1; i >= Math.max(0, lines.length - 15); i--) {
             Message prev = parse(lines[i]);
-            if (prev != null && prev.sender.equalsIgnoreCase(msg.sender)) {
+            if (prev != null) {
                 String normPrev = normalizeText(prev.text);
-                if (normPrev.length() > 0 && normPrev.equals(normMsg)) {
+                if (normPrev.equals(normMsg)) {
                     // Exact same normalized text within recent history: do not duplicate
                     return;
                 }

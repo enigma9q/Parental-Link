@@ -175,7 +175,16 @@ public final class UiFactory {
         bar.setPadding(0, 0, 0, dp(activity, 8));
 
         String screenTitle = title == null || title.trim().length() == 0 ? "Parental-Link" : title.trim();
-        if (userMenuClick != null) {
+        if (homeClick != null) {
+            TextView backBtn = text(activity, "\u2190", 24);
+            backBtn.setGravity(android.view.Gravity.CENTER);
+            backBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            backBtn.setTextColor(textColor(activity));
+            backBtn.setPadding(0, 0, dp(activity, 12), 0);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(activity, 38), dp(activity, 44));
+            bar.addView(backBtn, blp);
+            backBtn.setOnClickListener(homeClick::onClick);
+        } else if (userMenuClick != null) {
             FrameLayout userBox = new FrameLayout(activity);
             Button user = button(activity, "\u2630");
             user.setTextSize(22);

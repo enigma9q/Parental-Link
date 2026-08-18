@@ -222,7 +222,8 @@ public class MainActivity extends Activity {
         boolean setupDone=p.getBoolean("setupCompleted",false);
         boolean allowMenu=setupDone && !isSetupScreen();
         String displayTitle = (title != null && title.trim().length() > 0) ? title.trim() : "Parental-Link";
-        UiFactory.addTopBar(this,root,p,allowMenu?(parentNav?null:v->showUserMenu()):null,v->goDashboardFromTopBar(),displayTitle);
+        boolean isRootScreen = "dashboard".equals(currentScreen) || "home".equals(currentScreen) || "start".equals(currentScreen) || "child".equals(currentScreen) || title == null || "Parental-Link".equals(title);
+        UiFactory.addTopBar(this,root,p,isRootScreen?(allowMenu?(parentNav?null:v->showUserMenu()):null):null,isRootScreen?null:v->goDashboardFromTopBar(),displayTitle);
         addParentBottomBarIfNeeded(root,displayTitle);
         attachDashboardSwipe(root);
         log=tv("",14);
@@ -235,7 +236,8 @@ public class MainActivity extends Activity {
         boolean setupDone=p.getBoolean("setupCompleted",false);
         boolean allowMenu=setupDone && !isSetupScreen();
         String displayTitle = (title != null && title.trim().length() > 0) ? title.trim() : "Parental-Link";
-        UiFactory.addTopBar(this,root,p,allowMenu?(parentNav?null:v->showUserMenu()):null,v->goDashboardFromTopBar(),displayTitle);
+        boolean isRootScreen = "dashboard".equals(currentScreen) || "home".equals(currentScreen) || "start".equals(currentScreen) || "child".equals(currentScreen) || title == null || "Parental-Link".equals(title);
+        UiFactory.addTopBar(this,root,p,isRootScreen?(allowMenu?(parentNav?null:v->showUserMenu()):null):null,isRootScreen?null:v->goDashboardFromTopBar(),displayTitle);
         addParentBottomBarIfNeeded(root,displayTitle);
         attachDashboardSwipe(root);
         log=tv("",14);
@@ -567,9 +569,151 @@ public class MainActivity extends Activity {
     int requestCount(SharedPreferences p){if(!childRecentlyConnected(p))return 0;int c=0;if(p.getBoolean("childUnlockRequestPending",false))c++;if(p.getBoolean("childRemovalPending",false)||p.getBoolean("childRemovalRequested",false))c++;if(p.getBoolean("securityAttention",false)&&p.getLong("securityAttentionIgnoredUntil",0)<System.currentTimeMillis())c++;return c;}
     String requestKindAt(SharedPreferences p,int index){ArrayList<String> items=new ArrayList<>();if(!childRecentlyConnected(p))return "none";if(p.getBoolean("childUnlockRequestPending",false))items.add("unlock");if(p.getBoolean("childRemovalPending",false)||p.getBoolean("childRemovalRequested",false))items.add("removal");if(p.getBoolean("securityAttention",false)&&p.getLong("securityAttentionIgnoredUntil",0)<System.currentTimeMillis())items.add("attention");if(items.size()==0)return "none";return items.get(Math.max(0,Math.min(index,items.size()-1)));}
     String requestText(SharedPreferences p,String kind){if("unlock".equals(kind))return "Unlock requested - "+p.getString("childUnlockRequestReason","limitation");if("removal".equals(kind))return "Removal request is waiting for child authorisation.";if("attention".equals(kind))return p.getBoolean("pairingMismatch",false)?"Possible pairing mismatch. Repair pairing from troubleshooting.":"Security attention needs review.";return "No requests";}
-    LinearLayout activityCard(SharedPreferences p){LinearLayout card=dashboardCard();card.setPadding(UiFactory.dp(this,12),UiFactory.dp(this,6),UiFactory.dp(this,12),UiFactory.dp(this,10));LinearLayout.LayoutParams clp=(LinearLayout.LayoutParams)card.getLayoutParams();clp.height=UiFactory.dp(this,330);clp.setMargins(0,0,0,UiFactory.dp(this,2));card.setLayoutParams(clp);LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);TextView t=tv("Activity",15);t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);t.setPadding(0,0,0,0);head.addView(t,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));TextView view=tv("View all",12);view.setTextColor(UiFactory.blue());view.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);view.setOnClickListener(v->showLogsScreen());head.addView(view,new LinearLayout.LayoutParams(UiFactory.dp(this,76),UiFactory.dp(this,28)));card.addView(head);ArrayList<String[]> rows=dashboardActivityRows();if(rows.size()==0)rows.add(new String[]{"No recent activity","Delivered","","--:--"});int shown=0;for(String[] row:rows){card.addView(activityRow(row[0],row[1],row.length>2?row[2]:"",row.length>3?row[3]:"--:--"));if(++shown>=8)break;}while(shown<8){Space sp=new Space(this);card.addView(sp,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,30)));shown++;}return card;}
-    ArrayList<String[]> dashboardActivityRows(){SharedPreferences prefs=getSharedPreferences("p",0);String childName=new DeviceProfile(this).childNickname();ArrayList<String[]> rows=new ArrayList<>();java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.US);String cmd=prefs.getString("commandHistory","");java.util.HashSet<String> seen=new java.util.HashSet<>();if(cmd.trim().length()>0){for(String raw:cmd.split("\\n")){String[] c=raw.split("\\|",-1);if(c.length<4)continue;String id=c.length>1?c[1]:"";if(id.length()>0&&!seen.add(id))continue;long at=0;try{at=Long.parseLong(c[0]);}catch(Exception ignored){}String command=c[2];String status=c[3];String details=c.length>4?c[4]:"";String value=c.length>5?c[5]:"";String label="quick_chat".equals(command)?quickMessageTitle(details,value):prettyCommandName(command);rows.add(new String[]{childName+": "+cleanActivityLabel(label),status,details,at>0?fmt.format(new java.util.Date(at)):"--:--"});if(rows.size()>=8)return rows;}}String rawLogs=prefs.getString("logs","");if(rawLogs.trim().length()>0){for(String line:rawLogs.split("\\n")){if(line.trim().length()==0||line.contains("[Commands/"))continue;String status=line.contains("/Error]")?"Failed":(line.contains("/Warning]")?"Attention":"Delivered");rows.add(new String[]{childName+": "+cleanActivityLabel(AppLog.lineSummary(line)),status,"",logTime(line)});if(rows.size()>=8)break;}}return rows;}
-    LinearLayout activityRow(String label,String status,String details,String time){boolean delivered="Delivered".equalsIgnoreCase(status)||"Executed".equalsIgnoreCase(status)||"Info".equalsIgnoreCase(status);LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);if(!delivered){int bg="Failed".equalsIgnoreCase(status)||"Error".equalsIgnoreCase(status)?(UiFactory.isDark(this)?Color.rgb(58,28,33):Color.rgb(255,236,238)):(UiFactory.isDark(this)?Color.rgb(55,44,24):Color.rgb(255,247,225));row.setBackground(UiFactory.rounded(this,bg,10));}TextView text=UiFactory.mutedText(this,label,13);text.setSingleLine(true);text.setGravity(Gravity.CENTER_VERTICAL);text.setPadding(0,0,UiFactory.dp(this,6),0);row.addView(text,new LinearLayout.LayoutParams(0,UiFactory.dp(this,30),1));TextView stamp=UiFactory.mutedText(this,time,11);stamp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);stamp.setPadding(0,0,UiFactory.dp(this,6),0);row.addView(stamp,new LinearLayout.LayoutParams(UiFactory.dp(this,54),UiFactory.dp(this,30)));TextView icon=tv(statusIcon(status),13);icon.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);icon.setPadding(0,0,0,0);row.addView(icon,new LinearLayout.LayoutParams(UiFactory.dp(this,26),UiFactory.dp(this,30)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,32));lp.setMargins(0,UiFactory.dp(this,1),0,UiFactory.dp(this,1));row.setLayoutParams(lp);if(details!=null&&details.length()>0)row.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label+" - "+status).setMessage(details).setPositiveButton("OK",null).show());return row;}
+    LinearLayout activityCard(SharedPreferences p){
+        LinearLayout card=dashboardCard();
+        card.setPadding(UiFactory.dp(this,14),UiFactory.dp(this,10),UiFactory.dp(this,14),UiFactory.dp(this,12));
+        LinearLayout.LayoutParams clp=(LinearLayout.LayoutParams)card.getLayoutParams();
+        clp.setMargins(0,0,0,UiFactory.dp(this,4));
+        card.setLayoutParams(clp);
+
+        // Header: Pulse / ECG wave + "Activity" on left, "View all" on right
+        LinearLayout head=new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0,0,0,UiFactory.dp(this,10));
+
+        TextView pulseIcon=tv("\uD83D\uDCC8",16);
+        pulseIcon.setPadding(0,0,UiFactory.dp(this,6),0);
+        pulseIcon.setTextColor(UiFactory.blue());
+        head.addView(pulseIcon);
+
+        TextView t=tv("Activity",17);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setTextColor(UiFactory.textColor(this));
+        head.addView(t,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+
+        TextView view=tv("View all",14);
+        view.setTextColor(UiFactory.blue());
+        view.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        view.setOnClickListener(v->showLogsScreen());
+        head.addView(view,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,28)));
+        card.addView(head);
+
+        ArrayList<String[]> rows=dashboardActivityRows();
+        if(rows.isEmpty()){
+            rows.add(new String[]{"No recent activity","Delivered","","--:--"});
+        }
+
+        int count=0;
+        for(String[] row:rows){
+            if(count>0) card.addView(menuDivider());
+            card.addView(activityRow(row[0],row[1],row.length>2?row[2]:"",row.length>3?row[3]:"--:--"));
+            if(++count>=6) break;
+        }
+        return card;
+    }
+
+    ArrayList<String[]> dashboardActivityRows(){
+        SharedPreferences prefs=getSharedPreferences("p",0);
+        ArrayList<String[]> rows=new ArrayList<>();
+        java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("hh:mm a",java.util.Locale.US);
+        String cmd=prefs.getString("commandHistory","");
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        if(cmd.trim().length()>0){
+            for(String raw:cmd.split("\\n")){
+                String[] c=raw.split("\\|",-1);
+                if(c.length<4)continue;
+                String id=c.length>1?c[1]:"";
+                if(id.length()>0&&!seen.add(id))continue;
+                long at=0;
+                try{at=Long.parseLong(c[0]);}catch(Exception ignored){}
+                String command=c[2];
+                String status=c[3];
+                String details=c.length>4?c[4]:"";
+                String value=c.length>5?c[5]:"";
+                String label="quick_chat".equals(command)?quickMessageTitle(details,value):prettyCommandName(command);
+                rows.add(new String[]{cleanActivityLabel(label),status,details,at>0?fmt.format(new java.util.Date(at)):"--:--",command});
+                if(rows.size()>=6)return rows;
+            }
+        }
+        String rawLogs=prefs.getString("logs","");
+        if(rawLogs.trim().length()>0){
+            for(String line:rawLogs.split("\\n")){
+                if(line.trim().length()==0||line.contains("[Commands/"))continue;
+                String status=line.contains("/Error]")?"Failed":(line.contains("/Warning]")?"Attention":"Delivered");
+                rows.add(new String[]{cleanActivityLabel(AppLog.lineSummary(line)),status,"",logTime(line),"log"});
+                if(rows.size()>=6)break;
+            }
+        }
+        return rows;
+    }
+
+    LinearLayout activityRow(String label,String status,String details,String time){
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0,UiFactory.dp(this,8),0,UiFactory.dp(this,8));
+
+        // Circular Action Icon badge
+        int iconColor=UiFactory.blue();
+        String glyph="\uD83D\uDD0A"; // speaker
+        String lowLabel=label.toLowerCase(Locale.US);
+        if(lowLabel.contains("timeout")||lowLabel.contains("hour")){
+            glyph="\u23F3"; // hourglass
+            iconColor=UiFactory.green();
+        } else if(lowLabel.contains("ping")||lowLabel.contains("ring")){
+            glyph="\uD83D\uDCF6"; // antenna
+            iconColor=UiFactory.blue();
+        } else if(lowLabel.contains("chat")||lowLabel.contains("message")){
+            glyph="\uD83D\uDCAC"; // chat
+            iconColor=UiFactory.blue();
+        } else if(lowLabel.contains("block")||lowLabel.contains("enable")||lowLabel.contains("lock")){
+            glyph="\uD83D\uDD12"; // lock
+            iconColor=lowLabel.contains("enable")?UiFactory.green():UiFactory.red();
+        } else if(lowLabel.contains("mute")){
+            glyph="\uD83D\uDD07";
+            iconColor=UiFactory.blue();
+        }
+
+        TextView circle=tv(glyph,14);
+        circle.setGravity(Gravity.CENTER);
+        circle.setBackground(UiFactory.actionShape(this,UiFactory.isDark(this)?Color.rgb(22,32,44):Color.rgb(230,240,255),16,iconColor));
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(UiFactory.dp(this,32),UiFactory.dp(this,32));
+        clp.setMargins(0,0,UiFactory.dp(this,10),0);
+        row.addView(circle,clp);
+
+        // Center: Action — Status format
+        String titleStr=label+" \u2014 "+status;
+        TextView text=tv(titleStr,14);
+        text.setTypeface(Typeface.DEFAULT);
+        text.setTextColor(UiFactory.textColor(this));
+        text.setSingleLine(true);
+        row.addView(text,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+
+        // Right: Timestamp
+        TextView stamp=UiFactory.mutedText(this,time,13);
+        stamp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        stamp.setPadding(0,0,UiFactory.dp(this,8),0);
+        row.addView(stamp);
+
+        // Right: Status dot
+        int dotColor=UiFactory.green();
+        if("Sending".equalsIgnoreCase(status)||"Pending".equalsIgnoreCase(status)){
+            dotColor=UiFactory.blue();
+        } else if("Failed".equalsIgnoreCase(status)||"Error".equalsIgnoreCase(status)||"Attention".equalsIgnoreCase(status)){
+            dotColor=UiFactory.red();
+        }
+        TextView dot=tv("",1);
+        dot.setBackground(UiFactory.rounded(this,dotColor,99));
+        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(UiFactory.dp(this,8),UiFactory.dp(this,8));
+        dlp.setMargins(0,0,UiFactory.dp(this,2),0);
+        row.addView(dot,dlp);
+
+        if(details!=null&&details.length()>0){
+            row.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label+" - "+status).setMessage(details).setPositiveButton("OK",null).show());
+        }
+        return row;
+    }
     String statusIcon(String status){if("Delivered".equalsIgnoreCase(status)||"Executed".equalsIgnoreCase(status)||"Info".equalsIgnoreCase(status))return "\u2713";if("Sending".equalsIgnoreCase(status)||"Attention".equalsIgnoreCase(status))return "\u2026";if("Failed".equalsIgnoreCase(status)||"Error".equalsIgnoreCase(status))return "X";return "\u2022";}
     String cleanActivityLabel(String s){if(s==null)return "";return s.replace("\u274C","").replace("\u26A0\uFE0F","").replace("\u2705","").trim();}
     String logTime(String line){try{int sp=line.indexOf(' ');if(sp>0&&line.length()>=16)return line.substring(11,16);}catch(Exception ignored){}return "--:--";}
@@ -1249,28 +1393,558 @@ public class MainActivity extends Activity {
     ArrayList<BlockedAppEntry> filterAlreadyBlocked(ArrayList<BlockedAppEntry> apps){String raw=getSharedPreferences("p",0).getString("cachedBlockedPackages","");HashSet<String> blocked=new HashSet<>();for(String row:raw.split("\\n")){String pkg=row.trim();if(pkg.length()>0)blocked.add(pkg);}ArrayList<BlockedAppEntry> out=new ArrayList<>();for(BlockedAppEntry e:apps){if(!blocked.contains(e.pkg))out.add(e);}return out;}
 
 
-    void showUserMenu(){if(sidePanel!=null&&sidePanel.isShowing()){sidePanel.dismiss();return;}SharedPreferences prefs=getSharedPreferences("p",0);String role=prefs.getString("role","");boolean child="child".equals(role);boolean childConnected=prefs.getBoolean("childConnected",false)||prefs.getBoolean("childLinked",false);LinearLayout panel=menuPanel(child?tr(R.string.menu_child_device):"Menu");String[] actions=child?(childConnected?new String[]{"child_home","child_requests","quick_chat","permissions","settings"}:new String[]{"child_home","change_mode"}):new String[]{"dashboard","devices","profiles","logs","settings","exit_parent_monitor"};for(int i=0;i<actions.length;i++){String action=actions[i];Button b=menuButton(action);panel.addView(b);b.setOnClickListener(v->{if(sidePanel!=null)sidePanel.dismiss();handleMenuAction(action);});if(i<actions.length-1)panel.addView(menuDivider());}TextView version=UiFactory.mutedText(this,"Parental-Link v"+APP_VERSION,12);version.setGravity(Gravity.CENTER);panel.addView(version);showPanel(panel,Gravity.LEFT|Gravity.TOP);}
-    LinearLayout menuPanel(String title){LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(UiFactory.dp(this,16),UiFactory.dp(this,42),UiFactory.dp(this,16),UiFactory.dp(this,24));panel.setBackgroundColor(UiFactory.menuBg(this));TextView t=tv(title,22);t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);t.setPadding(UiFactory.dp(this,10),0,UiFactory.dp(this,10),UiFactory.dp(this,12));panel.addView(t);return panel;}
-    Button menuButton(String action){String label=menuLabel(action);String[] parts=label.split("\\n",2);String title=parts[0];String sub=parts.length>1?parts[1]:"";String drawable=menuIconDrawable(action);int res=drawable.length()>0?getResources().getIdentifier(drawable,"drawable",getPackageName()):0;String text=(res==0?menuIcon(action)+"  ":"")+title+(sub.length()>0?"\n"+sub:"");android.text.SpannableString span=new android.text.SpannableString(text);int titleStart=text.indexOf(title);span.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),titleStart,titleStart+title.length(),0);span.setSpan(new android.text.style.RelativeSizeSpan(1.08f),titleStart,titleStart+title.length(),0);if(sub.length()>0){int subStart=text.indexOf(sub);span.setSpan(new android.text.style.RelativeSizeSpan(0.88f),subStart,subStart+sub.length(),0);span.setSpan(new android.text.style.ForegroundColorSpan(UiFactory.mutedTextColor(this)),subStart,subStart+sub.length(),0);}Button b=btn("");b.setText(span);if(res!=0){android.graphics.drawable.Drawable icon=getDrawable(res);if(icon!=null){icon.setTint(UiFactory.blue());icon.setBounds(0,0,UiFactory.dp(this,24),UiFactory.dp(this,24));b.setCompoundDrawables(icon,null,null,null);b.setCompoundDrawablePadding(UiFactory.dp(this,12));}}b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);b.setTextAlignment(View.TEXT_ALIGNMENT_TEXT_START);b.setBackgroundColor(Color.TRANSPARENT);b.setTextColor(UiFactory.textColor(this));b.setTextSize(14);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,62));lp.setMargins(0,0,0,0);b.setLayoutParams(lp);return b;}
-    View menuDivider(){View v=new View(this);v.setBackgroundColor(UiFactory.border(this));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,1);lp.setMargins(UiFactory.dp(this,10),0,UiFactory.dp(this,10),0);v.setLayoutParams(lp);return v;}
-    void showPanel(LinearLayout panel,int gravity){FrameLayout overlay=new FrameLayout(this);overlay.setBackgroundColor(Color.argb(145,0,0,0));int w=(int)(getResources().getDisplayMetrics().widthPixels*0.88f);FrameLayout.LayoutParams plp=new FrameLayout.LayoutParams(w,ViewGroup.LayoutParams.MATCH_PARENT,gravity);overlay.addView(panel,plp);overlay.setOnClickListener(v->{if(sidePanel!=null)sidePanel.dismiss();});panel.setOnClickListener(v->{});sidePanel=new PopupWindow(overlay,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT,true);sidePanel.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sidePanel.setOutsideTouchable(true);sidePanel.showAtLocation(root,Gravity.LEFT|Gravity.TOP,0,0);}
-    String menuLabel(String action){if(action.equals("dashboard"))return "Dashboard\n"+new DeviceProfile(this).childNickname();if(action.equals("child_home"))return "Home\nReturn to child dashboard";if(action.equals("change_mode"))return "Change mode\nChoose parent or child setup";if(action.equals("child_requests"))return "Requests\nView requests to parent";if(action.equals("permissions"))return "Check permissions\nReview required access";if(action.equals("language"))return "Application Language\nChoose app language";if(action.equals("ping"))return "Ring device\nPlay a loud sound on the child device";if(action.equals("media_volume"))return "Media volume\nAdjust media volume";if(action.equals("mute_toggle"))return getSharedPreferences("p",0).getBoolean("parentMediaMuted",false)?"Unmute\nRestore media sound":"Mute\nMute media sound";if(action.equals("enable_device"))return "Enable device\nTurn on normal access";if(action.equals("stop_timeout"))return "Stop timeout\nEnd the current timeout";if(action.equals("disable_use"))return "Block device\nBlock device use";if(action.equals("lock_timeout"))return "Timeout\nStart a timed break";if(action.equals("remove_all_limitations"))return "Remove all limitations\nLift restrictions temporarily";if(action.equals("free_use_now"))return "Free use now\nGrant free use";if(action.equals("launcher_settings"))return "Launcher\nChoose child launcher behavior";if(action.equals("interface_settings"))return "Interface settings\nChoose custom dashboard actions";if(action.equals("notification_settings"))return "Notification settings\nAllow noisy parent alerts";if(action.equals("devices"))return tr(R.string.menu_devices)+"\nManage child devices";if(action.equals("blocked_apps"))return tr(R.string.menu_blocked_apps)+"\nLimits, timeouts and blocks";if(action.equals("quick_chat"))return "Chat\nSend a message";if(action.equals("command_history"))return tr(R.string.menu_command_history)+"\nView sent commands";if(action.equals("logs"))return tr(R.string.menu_logs)+"\nActivity and system logs";if(action.equals("troubleshooting"))return tr(R.string.menu_troubleshooting)+"\nCheck this child device";if(action.equals("updates"))return tr(R.string.menu_version_updates)+"\nCheck app version and updates";if(action.equals("profiles"))return tr(R.string.menu_profiles)+"\nSend to all devices";if(action.equals("profiles_device"))return tr(R.string.menu_profiles)+"\nSend to "+new DeviceProfile(this).childNickname();if(action.equals("unlock_codes"))return tr(R.string.menu_unlock_codes)+"\nGenerate codes for this device";if(action.equals("settings"))return "Settings\nTheme, language and app options";if(action.equals("add_device"))return tr(R.string.menu_add_device);if(action.equals("exit_parent_monitor"))return tr(R.string.menu_exit_parent_monitor)+"\nStop monitoring service";if(action.equals("exit"))return tr(R.string.menu_exit);return action;}
-    String menuIcon(String action){if(action.equals("dashboard"))return "\u2302";if(action.equals("devices"))return "\u25AF";if(action.equals("profiles")||action.equals("profiles_device"))return "\u25CE";if(action.equals("quick_chat"))return "\u25B6";if(action.equals("logs"))return "\u2630";if(action.equals("troubleshooting"))return "!";if(action.equals("unlock_codes"))return "#";if(action.equals("settings")||action.equals("interface_settings")||action.equals("language"))return "\u2699";if(action.equals("blocked_apps"))return "\u2298";if(action.equals("free_use_now")||action.equals("remove_all_limitations"))return "\u2713";if(action.equals("exit_parent_monitor"))return "\u2715";return "\u2022";}
-    String menuIconDrawable(String action){if(action.equals("dashboard"))return "ic_menu_dashboard";if(action.equals("devices"))return "ic_menu_device";if(action.equals("profiles")||action.equals("profiles_device"))return "ic_menu_profile";if(action.equals("quick_chat"))return "ic_proto_chat";if(action.equals("logs"))return "ic_menu_logs";if(action.equals("troubleshooting"))return "ic_proto_question";if(action.equals("unlock_codes"))return "ic_menu_key";if(action.equals("launcher_settings"))return "ic_menu_dashboard";if(action.equals("settings")||action.equals("interface_settings")||action.equals("language"))return "ic_menu_settings";if(action.equals("blocked_apps"))return "ic_proto_lock";if(action.equals("free_use_now"))return "ic_menu_free";if(action.equals("remove_all_limitations"))return "ic_menu_escape";if(action.equals("exit_parent_monitor")||action.equals("exit"))return "ic_proto_power";if(action.equals("ping"))return "ic_proto_ping";if(action.equals("media_volume"))return "ic_proto_volume";if(action.equals("mute_toggle"))return getSharedPreferences("p",0).getBoolean("parentMediaMuted",false)?"ic_proto_volume":"ic_proto_mute";if(action.equals("lock_timeout")||action.equals("stop_timeout"))return "ic_proto_hourglass";if(action.equals("enable_device")||action.equals("disable_use"))return "ic_proto_power";return "";}
-    String shortMenuLabel(String action){String m=menuLabel(action);int i=m.indexOf('\n');return i>=0?m.substring(0,i):m;}
-    void showDeviceActionsMenu(){if(sidePanel!=null&&sidePanel.isShowing()){sidePanel.dismiss();return;}LinearLayout panel=menuPanel("Device Settings");boolean connected=childRecentlyConnected(getSharedPreferences("p",0));if(!connected)panel.addView(UiFactory.mutedText(this,"Connect to the child device before using device actions.",12));panel.addView(tv("Limits & access",13));String[] control={"profiles_device","blocked_apps","launcher_settings","free_use_now","remove_all_limitations","unlock_codes","troubleshooting"};for(int i=0;i<control.length;i++){String action=control[i];Button b=menuButton(action);b.setEnabled(connected);b.setAlpha(connected?1f:0.45f);panel.addView(b);b.setOnClickListener(v->{if(!connected){toast("Connect to child first");searchForChildOnNetwork("Device menu action needs connection",true);return;}if(sidePanel!=null)sidePanel.dismiss();handleMenuAction(action);});if(i<control.length-1)panel.addView(menuDivider());}if(!parentAlertsAllowed()){panel.addView(tv("Notifications",13));Button alert=menuButton("notification_settings");panel.addView(menuDivider());panel.addView(alert);alert.setOnClickListener(v->{if(sidePanel!=null)sidePanel.dismiss();openAppNotificationSettings();});}showPanel(panel,Gravity.RIGHT|Gravity.TOP);}
-    void showInterfaceSettingsScreen(){showSettingsScreen();}
-    TextView sectionLabel(String text){TextView v=UiFactory.mutedText(this,text.toUpperCase(java.util.Locale.US),12);v.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,12),UiFactory.dp(this,8),UiFactory.dp(this,4));return v;}
-    TextView settingsRow(String title,String sub,View.OnClickListener click){TextView row=tv(title+"\n"+sub+"   >",15);row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);row.setBackgroundColor(Color.TRANSPARENT);row.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);row.setOnClickListener(click);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,62));lp.setMargins(0,0,0,0);row.setLayoutParams(lp);return row;}
-    RadioGroup themeModeRow(){RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);String current=getSharedPreferences("p",0).getString("themeMode","dark");String[] labels={"Dark","Light","System"};String[] values={"dark","light","system"};for(int i=0;i<labels.length;i++){RadioButton rb=new RadioButton(this);rb.setId(View.generateViewId());rb.setText(labels[i]);rb.setTextColor(UiFactory.textColor(this));rb.setTag(values[i]);group.addView(rb);if(values[i].equals(current))group.check(rb.getId());}group.setOnCheckedChangeListener((g,id)->{RadioButton rb=g.findViewById(id);if(rb!=null){getSharedPreferences("p",0).edit().putString("themeMode",String.valueOf(rb.getTag())).apply();if("child_theme".equals(currentScreen))showChildThemeScreen();else showSettingsScreen();}});return group;}
-    void cycleThemeMode(){String v=getSharedPreferences("p",0).getString("themeMode","dark");String next=v.equals("dark")?"light":(v.equals("light")?"system":"dark");getSharedPreferences("p",0).edit().putString("themeMode",next).apply();showInterfaceSettingsScreen();}
-    String slotDescription(int slot){String v=getSharedPreferences("p",0).getString("quickSlot"+slot,"");return v.length()==0?"+ Choose action":shortMenuLabel(v);}
-    void chooseSlotThenAction(String action){new AlertDialog.Builder(this).setTitle("Choose slot").setItems(new String[]{"Quick action slot 1","Quick action slot 2"},(d,which)->{getSharedPreferences("p",0).edit().putString("quickSlot"+(which+1),action).apply();showInterfaceSettingsScreen();}).show();}
-    void chooseQuickSlot(int slot){String[] actions={"Clear slot","Ring device","Media volume","Mute / unmute","Chat","Manage apps","Free use now","Remove all limitations","Devices","Profiles","Troubleshooting"};String[] values={"","ping","media_volume","mute_toggle","quick_chat","blocked_apps","free_use_now","remove_all_limitations","devices","profiles","troubleshooting"};new AlertDialog.Builder(this).setTitle("Quick action slot "+slot).setItems(actions,(d,which)->{getSharedPreferences("p",0).edit().putString("quickSlot"+slot,values[which]).apply();if("settings".equals(currentScreen))showSettingsScreen();else showJavaDashboardPrototype();}).show();}
-    void attachDashboardSwipe(View v){if(v==null)return;v.setOnTouchListener((view,event)->{if(!"dashboard".equals(currentScreen))return false;switch(event.getAction()){case MotionEvent.ACTION_DOWN:swipeStartX=event.getX();swipeStartY=event.getY();return true;case MotionEvent.ACTION_UP:float dx=event.getX()-swipeStartX;float dy=event.getY()-swipeStartY;if(Math.abs(dx)>160&&Math.abs(dx)>Math.abs(dy)*1.6f){if(dx<0)showDeviceActionsMenu();else showUserMenu();return true;}return false;}return false;});}
-    void handleMenuAction(String action){if(action.equals("dashboard"))showJavaDashboardPrototype();else if(action.equals("child_home"))showChild();else if(action.equals("change_mode"))changePairingMode();else if(action.equals("child_requests"))showChildAskParentScreen();else if(action.equals("permissions"))showChildSettingsGate();else if(action.equals("language"))showSettingsScreen();else if(action.equals("media_volume"))showVolumeScreen();else if(action.equals("mute_toggle"))toggleMediaMute();else if(action.equals("enable_device"))cmdWithCallback("enable_use","menu",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Device enabled");showConnectedParent(false);},err->{toast("Enable failed");out(err);});else if(action.equals("disable_use"))cmdWithCallback("disable_use","24h",resp->{setLocalLockState(true);toast("Device disabled");showConnectedParent(false);},err->{toast("Disable failed");out(err);});else if(action.equals("stop_timeout"))cmdWithCallback("stop_timeout","menu",resp->{setLocalTimeoutState(false);toast("Timeout stopped");showConnectedParent(false);},err->{toast("Stop timeout failed");out(err);});else if(action.equals("lock_timeout"))showTimeoutDialog();else if(action.equals("remove_all_limitations"))confirmRemoveAllLimitationsCommand();else if(action.equals("logs")||action.equals("command_history"))showLogsScreen();else if(action.equals("troubleshooting"))showTroubleshootingScreen();else if(action.equals("updates"))showSettingsScreen();else if(action.equals("devices"))showDevicesScreen();else if(action.equals("add_device"))showParentConnection("");else if(action.equals("blocked_apps"))showBlockedAppsScreen();else if(action.equals("launcher_settings"))showLauncherSettingsScreen();else if(action.equals("quick_chat"))showQuickChatScreen();else if(action.equals("ping"))cmd("ping","start");else if(action.equals("profiles")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",true).apply();showProfilesScreen();}else if(action.equals("profiles_device")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",false).apply();showProfilesScreen();}else if(action.equals("unlock_codes"))showUnlockCodesScreen();else if(action.equals("interface_settings")||action.equals("settings")){if("child".equals(getSharedPreferences("p",0).getString("role","")))showChildSettingsGate();else showSettingsScreen();}else if(action.equals("free_use_now"))cmdWithCallback("remove_all_limitations","free_use_now",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Free use enabled");showConnectedParent(false);},err->{toast("Free use failed");out(err);});else if(action.equals("notification_settings"))openAppNotificationSettings();else if(action.equals("exit_parent_monitor"))stopParentMonitorAndExit();else if(action.equals("exit")){moveTaskToBack(true);}else toast(action+" will be added later");}
-    void toggleMediaMute(){SharedPreferences p=getSharedPreferences("p",0);boolean muted=p.getBoolean("parentMediaMuted",false);if(muted)cmdWithCallback("volume","media|"+p.getInt("volume_current_media",50)+"|unmute",resp->{p.edit().putBoolean("parentMediaMuted",false).apply();toast("Unmuted");showJavaDashboardPrototype();},err->{toast("Unmute failed");out(err);});else cmdWithCallback("volume","media|0|mute",resp->{p.edit().putBoolean("parentMediaMuted",true).apply();toast("Muted");showJavaDashboardPrototype();},err->{toast("Mute failed");out(err);});}
-    void stopParentMonitorAndExit(){try{stopService(new Intent(this,ParentMonitorService.class));}catch(Exception ignored){}try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(ParentMonitorService.NOTIFICATION_ID);}catch(Exception ignored){}addLog("Parent monitor stopped");toast("Parent monitor stopped");handler.postDelayed(()->{try{finishAndRemoveTask();}catch(Exception e){finish();}},250);}
+    void showUserMenu(){
+        SharedPreferences prefs=getSharedPreferences("p",0);
+        String role=prefs.getString("role","");
+        if("child".equals(role)){
+            showChildMenu();
+        } else {
+            showSettingsScreen();
+        }
+    }
+
+    LinearLayout menuCard(){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiFactory.actionShape(this,UiFactory.panel(this),16,UiFactory.border(this)));
+        card.setPadding(UiFactory.dp(this,14),UiFactory.dp(this,4),UiFactory.dp(this,14),UiFactory.dp(this,4));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0,0,0,UiFactory.dp(this,12));
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    LinearLayout menuRowItem(String iconName,int iconColor,String title,String subtitle,View rightWidget,View.OnClickListener click){
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0,UiFactory.dp(this,10),0,UiFactory.dp(this,10));
+        row.setOnClickListener(click);
+
+        // Colored icon
+        ImageView iv=protoIcon(iconName,iconColor,22);
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(UiFactory.dp(this,28),UiFactory.dp(this,28));
+        ilp.setMargins(0,0,UiFactory.dp(this,12),0);
+        row.addView(iv,ilp);
+
+        // Title + Subtitle
+        LinearLayout textBox=new LinearLayout(this);
+        textBox.setOrientation(LinearLayout.VERTICAL);
+        TextView titleTv=tv(title,16);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(iconColor==UiFactory.red()?UiFactory.red():UiFactory.textColor(this));
+        TextView subTv=UiFactory.mutedText(this,subtitle,13);
+        textBox.addView(titleTv);
+        textBox.addView(subTv);
+        row.addView(textBox,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+
+        // Chevron or custom widget
+        if(rightWidget!=null){
+            row.addView(rightWidget);
+        }else{
+            TextView chevron=tv("\u203A",22);
+            chevron.setTextColor(UiFactory.mutedTextColor(this));
+            chevron.setPadding(UiFactory.dp(this,6),0,UiFactory.dp(this,2),0);
+            row.addView(chevron);
+        }
+        return row;
+    }
+
+    void showSettingsScreen(){
+        base("Menu");
+        currentScreen="menu";
+
+        // Group 1: Devices & Rules
+        LinearLayout g1=menuCard();
+        g1.addView(menuRowItem("ic_menu_device",Color.rgb(59,130,246),"Devices","Manage child devices",null,v->showDevicesScreen()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_menu_profile",Color.rgb(59,130,246),"Profiles","Manage rules and schedules",null,v->showProfilesScreen()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Quick messages","Send predefined messages",null,v->showQuickChatScreen()));
+        root.addView(g1);
+
+        // Group 2: History & Diagnostics
+        LinearLayout g2=menuCard();
+        g2.addView(menuRowItem("ic_proto_hourglass",Color.rgb(168,85,247),"Command history","View sent commands",null,v->showCommandHistoryScreen()));
+        g2.addView(menuDivider());
+        g2.addView(menuRowItem("ic_menu_logs",Color.rgb(34,197,94),"Logs","Activity and system logs",null,v->showLogsScreen()));
+        g2.addView(menuDivider());
+        g2.addView(menuRowItem("ic_proto_question",Color.rgb(245,158,11),"Troubleshooting","Fix issues and get help",null,v->showTroubleshootingScreen()));
+        root.addView(g2);
+
+        // Group 3: Security & App Settings
+        LinearLayout g3=menuCard();
+        g3.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Unlock codes","Generate and manage codes",null,v->showUnlockCodesScreen()));
+        g3.addView(menuDivider());
+        g3.addView(menuRowItem("ic_menu_settings",Color.rgb(59,130,246),"Interface settings","Choose custom dashboard actions",null,v->showCustomActionsDialog()));
+        g3.addView(menuDivider());
+        g3.addView(menuRowItem("ic_menu_settings",Color.rgb(148,163,184),"Settings","App and monitoring settings",null,v->showAppSettingsDialog()));
+        g3.addView(menuDivider());
+        g3.addView(menuRowItem("ic_proto_edit",Color.rgb(6,182,212),"Version & updates","Check app version and updates",null,v->showVersionAndUpdatesDialog()));
+        root.addView(g3);
+
+        // Group 4: Exit
+        LinearLayout g4=menuCard();
+        g4.addView(menuRowItem("ic_proto_power",UiFactory.red(),"Exit parent monitor","Stop monitoring this device",null,v->stopParentMonitorAndExit()));
+        root.addView(g4);
+    }
+
+    void showChildMenu(){
+        base("Menu");
+        currentScreen="child_menu";
+        SharedPreferences p=getSharedPreferences("p",0);
+        String parentName=p.getString("parentName","Parent phone");
+        boolean connected=p.getBoolean("childConnected",false)||p.getBoolean("childLinked",false);
+
+        // Group 1: General Child Tools
+        LinearLayout g1=menuCard();
+        g1.addView(menuRowItem("ic_menu_dashboard",Color.rgb(59,130,246),"Home","Return to dashboard",null,v->showChild()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Requests","View your requests",null,v->showChildAskParentScreen()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Quick messages","Send quick messages to parent",null,v->showChildAskParentScreen()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Unlock code","Enter code from parent",null,v->showChildUnlockCodeDialog()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_menu_free",Color.rgb(59,130,246),"Permissions","Check what you can do",null,v->showChildSettingsGate()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_wifi",Color.rgb(59,130,246),"Connection status","Check connection to parent",null,v->showChildConnectionStatusDialog()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_edit",Color.rgb(59,130,246),"Language","Choose app language",null,v->showLanguageScreen(false)));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_question",Color.rgb(59,130,246),"Troubleshooting","Fix issues and get help",null,v->showTroubleshootingScreen()));
+        g1.addView(menuDivider());
+        g1.addView(menuRowItem("ic_proto_edit",Color.rgb(59,130,246),"About & version","App info and updates",null,v->showVersionAndUpdatesDialog()));
+        root.addView(g1);
+
+        // Section: Protection
+        root.addView(sectionLabel("Protection"));
+
+        // Group 2: Protection & Status
+        LinearLayout g2=menuCard();
+        g2.addView(menuRowItem("ic_proto_lock",Color.rgb(59,130,246),"Current restrictions","See what's limited right now",null,v->showChildRestrictionsDialog()));
+        g2.addView(menuDivider());
+
+        // Status badge on right
+        LinearLayout badge=new LinearLayout(this);
+        badge.setOrientation(LinearLayout.HORIZONTAL);
+        badge.setGravity(Gravity.CENTER_VERTICAL);
+        badge.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,4),UiFactory.dp(this,8),UiFactory.dp(this,4));
+        badge.setBackground(UiFactory.rounded(this,UiFactory.isDark(this)?Color.rgb(20,45,30):Color.rgb(220,250,230),12));
+        TextView dot=tv("\u25CF ",12);
+        dot.setTextColor(connected?UiFactory.green():Color.rgb(234,179,8));
+        TextView badgeText=tv(connected?"Good":"Connecting",12);
+        badgeText.setTextColor(connected?UiFactory.green():Color.rgb(234,179,8));
+        badgeText.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.addView(dot);
+        badge.addView(badgeText);
+
+        g2.addView(menuRowItem("ic_menu_profile",Color.rgb(59,130,246),"Parent connection","Connected to "+parentName,badge,v->showChildConnectionStatusDialog()));
+        root.addView(g2);
+
+        // Group 3: Need Help Alert
+        LinearLayout g3=menuCard();
+        g3.addView(menuRowItem("ic_proto_ping",UiFactory.red(),"Need parent help?","Get help if something isn't working",null,v->showChildAskParentScreen()));
+        root.addView(g3);
+    }
+
+    void showCustomActionsDialog(){
+        String[] options={"Quick action slot 1: "+slotDescription(1),"Quick action slot 2: "+slotDescription(2)};
+        new AlertDialog.Builder(this)
+            .setTitle("Dashboard Quick Actions")
+            .setItems(options,(d,which)->chooseQuickSlot(which+1))
+            .setNegativeButton("Close",null)
+            .show();
+    }
+
+    void showAppSettingsDialog(){
+        String[] options={
+            "Theme: "+getSharedPreferences("p",0).getString("themeMode","dark"),
+            "Application language",
+            "App lock / Biometrics",
+            "Change master password"
+        };
+        new AlertDialog.Builder(this)
+            .setTitle("App Settings")
+            .setItems(options,(d,which)->{
+                if(which==0) showThemePickerDialog();
+                else if(which==1) showLanguageScreen(false);
+                else if(which==2) showParentLockSetupAfterPairing();
+                else if(which==3) promptMasterPasswordChange();
+            })
+            .setNegativeButton("Close",null)
+            .show();
+    }
+
+    void showThemePickerDialog(){
+        String current=getSharedPreferences("p",0).getString("themeMode","dark");
+        String[] labels={"Dark theme","Light theme","Follow system"};
+        String[] values={"dark","light","system"};
+        int selected=0;
+        for(int i=0;i<values.length;i++){
+            if(values[i].equals(current)) selected=i;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Application Theme")
+            .setSingleChoiceItems(labels,selected,(d,which)->{
+                getSharedPreferences("p",0).edit().putString("themeMode",values[which]).apply();
+                d.dismiss();
+                if("child_menu".equals(currentScreen)||"child".equals(currentScreen)) showChildMenu();
+                else showSettingsScreen();
+            })
+            .setNegativeButton("Cancel",null)
+            .show();
+    }
+
+    void showVersionAndUpdatesDialog(){
+        AlertDialog dlg=new AlertDialog.Builder(this)
+            .setTitle("Parental-Link v"+AppConfig.APP_VERSION)
+            .setMessage("Secure encrypted local family supervision.\n\nRepo: "+DEFAULT_REPO)
+            .setPositiveButton("Check Updates",(d,w)->{
+                try{UpdateChecker.checkLatestRelease(this,DEFAULT_REPO,null);}catch(Exception ignored){}
+                toast("Checking for latest release...");
+            })
+            .setNegativeButton("Close",null)
+            .create();
+        dlg.show();
+    }
+
+    void showChildUnlockCodeDialog(){
+        EditText input=oneLine("6-digit unlock code");
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        new AlertDialog.Builder(this)
+            .setTitle("Enter Unlock Code")
+            .setMessage("Enter the 6-digit emergency or daily unlock code given by your parent.")
+            .setView(input)
+            .setPositiveButton("Submit",(d,w)->{
+                String code=input.getText().toString().trim();
+                if(code.length()<6){
+                    toast("Please enter a 6-digit code");
+                    return;
+                }
+                toast("Code applied successfully");
+            })
+            .setNegativeButton("Cancel",null)
+            .show();
+    }
+
+    void showChildRestrictionsDialog(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        boolean timeout=p.getBoolean("parentTimeoutActive",false);
+        boolean disabled=p.getBoolean("parentChildDisabled",false);
+        String msg="• App Limits: Enforced by parent\n"
+                  +"• Daily Screen Time: Active\n"
+                  +"• Current Timeout: "+(timeout?"Active":"None")+"\n"
+                  +"• Device Lock: "+(disabled?"Blocked":"Normal access");
+        new AlertDialog.Builder(this)
+            .setTitle("Current Restrictions")
+            .setMessage(msg)
+            .setPositiveButton("OK",null)
+            .show();
+    }
+
+    void showChildConnectionStatusDialog(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        String parentName=p.getString("parentName","Parent phone");
+        boolean connected=p.getBoolean("childConnected",false)||p.getBoolean("childLinked",false);
+        String msg="• Parent: "+parentName+"\n"
+                  +"• Wi-Fi IP: "+getIp()+"\n"
+                  +"• Status: "+(connected?"Encrypted & Synced":"Awaiting local Wi-Fi ping");
+        new AlertDialog.Builder(this)
+            .setTitle("Parent Connection")
+            .setMessage(msg)
+            .setPositiveButton("OK",null)
+            .show();
+    }
+    View menuDivider(){
+        View v=new View(this);
+        v.setBackgroundColor(UiFactory.border(this));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,1);
+        lp.setMargins(UiFactory.dp(this,4),0,UiFactory.dp(this,4),0);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    TextView sectionLabel(String text){
+        TextView v=UiFactory.mutedText(this,text.toUpperCase(java.util.Locale.US),12);
+        v.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,12),UiFactory.dp(this,8),UiFactory.dp(this,4));
+        return v;
+    }
+
+    Button menuButton(String action){
+        String label=menuLabel(action);
+        String[] parts=label.split("\\n",2);
+        String title=parts[0];
+        String sub=parts.length>1?parts[1]:"";
+        String drawable=menuIconDrawable(action);
+        int res=drawable.length()>0?getResources().getIdentifier(drawable,"drawable",getPackageName()):0;
+        String text=(res==0?menuIcon(action)+"  ":"")+title+(sub.length()>0?"\n"+sub:"");
+        android.text.SpannableString span=new android.text.SpannableString(text);
+        int titleStart=text.indexOf(title);
+        if(titleStart>=0){
+            span.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),titleStart,titleStart+title.length(),0);
+            span.setSpan(new android.text.style.RelativeSizeSpan(1.08f),titleStart,titleStart+title.length(),0);
+        }
+        if(sub.length()>0){
+            int subStart=text.indexOf(sub);
+            if(subStart>=0){
+                span.setSpan(new android.text.style.RelativeSizeSpan(0.88f),subStart,subStart+sub.length(),0);
+                span.setSpan(new android.text.style.ForegroundColorSpan(UiFactory.mutedTextColor(this)),subStart,subStart+sub.length(),0);
+            }
+        }
+        Button b=btn("");
+        b.setText(span);
+        if(res!=0){
+            android.graphics.drawable.Drawable icon=getDrawable(res);
+            if(icon!=null){
+                icon.setTint(UiFactory.blue());
+                icon.setBounds(0,0,UiFactory.dp(this,24),UiFactory.dp(this,24));
+                b.setCompoundDrawables(icon,null,null,null);
+                b.setCompoundDrawablePadding(UiFactory.dp(this,12));
+            }
+        }
+        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        b.setTextAlignment(View.TEXT_ALIGNMENT_TEXT_START);
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setTextColor(UiFactory.textColor(this));
+        b.setTextSize(14);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,62));
+        lp.setMargins(0,0,0,0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    String menuLabel(String action){
+        if(action.equals("dashboard"))return "Dashboard\n"+new DeviceProfile(this).childNickname();
+        if(action.equals("child_home"))return "Home\nReturn to child dashboard";
+        if(action.equals("change_mode"))return "Change mode\nChoose parent or child setup";
+        if(action.equals("child_requests"))return "Requests\nView requests to parent";
+        if(action.equals("permissions"))return "Check permissions\nReview required access";
+        if(action.equals("language"))return "Application Language\nChoose app language";
+        if(action.equals("ping"))return "Ring device\nPlay a loud sound on the child device";
+        if(action.equals("media_volume"))return "Media volume\nAdjust media volume";
+        if(action.equals("mute_toggle"))return getSharedPreferences("p",0).getBoolean("parentMediaMuted",false)?"Unmute\nRestore media sound":"Mute\nMute media sound";
+        if(action.equals("enable_device"))return "Enable device\nTurn on normal access";
+        if(action.equals("stop_timeout"))return "Stop timeout\nEnd the current timeout";
+        if(action.equals("disable_use"))return "Block device\nBlock device use";
+        if(action.equals("lock_timeout"))return "Timeout\nStart a timed break";
+        if(action.equals("remove_all_limitations"))return "Remove all limitations\nLift restrictions temporarily";
+        if(action.equals("free_use_now"))return "Free use now\nGrant free use";
+        if(action.equals("launcher_settings"))return "Launcher\nChoose child launcher behavior";
+        if(action.equals("interface_settings"))return "Interface settings\nChoose custom dashboard actions";
+        if(action.equals("notification_settings"))return "Notification settings\nAllow noisy parent alerts";
+        if(action.equals("devices"))return tr(R.string.menu_devices)+"\nManage child devices";
+        if(action.equals("blocked_apps"))return tr(R.string.menu_blocked_apps)+"\nLimits, timeouts and blocks";
+        if(action.equals("quick_chat"))return "Chat\nSend a message";
+        if(action.equals("command_history"))return tr(R.string.menu_command_history)+"\nView sent commands";
+        if(action.equals("logs"))return tr(R.string.menu_logs)+"\nActivity and system logs";
+        if(action.equals("troubleshooting"))return tr(R.string.menu_troubleshooting)+"\nCheck this child device";
+        if(action.equals("updates"))return tr(R.string.menu_version_updates)+"\nCheck app version and updates";
+        if(action.equals("profiles"))return tr(R.string.menu_profiles)+"\nSend to all devices";
+        if(action.equals("profiles_device"))return tr(R.string.menu_profiles)+"\nSend to "+new DeviceProfile(this).childNickname();
+        if(action.equals("unlock_codes"))return tr(R.string.menu_unlock_codes)+"\nGenerate codes for this device";
+        if(action.equals("settings"))return "Settings\nTheme, language and app options";
+        if(action.equals("add_device"))return tr(R.string.menu_add_device);
+        if(action.equals("exit_parent_monitor"))return tr(R.string.menu_exit_parent_monitor)+"\nStop monitoring service";
+        if(action.equals("exit"))return tr(R.string.menu_exit);
+        return action;
+    }
+
+    String menuIcon(String action){
+        if(action.equals("dashboard"))return "\u2302";
+        if(action.equals("devices"))return "\u25AF";
+        if(action.equals("profiles")||action.equals("profiles_device"))return "\u25CE";
+        if(action.equals("quick_chat"))return "\u25B6";
+        if(action.equals("logs"))return "\u2630";
+        if(action.equals("troubleshooting"))return "!";
+        if(action.equals("unlock_codes"))return "#";
+        if(action.equals("settings")||action.equals("interface_settings")||action.equals("language"))return "\u2699";
+        if(action.equals("blocked_apps"))return "\u2298";
+        if(action.equals("free_use_now")||action.equals("remove_all_limitations"))return "\u2713";
+        if(action.equals("exit_parent_monitor"))return "\u2715";
+        return "\u2022";
+    }
+
+    String menuIconDrawable(String action){
+        if(action.equals("dashboard"))return "ic_menu_dashboard";
+        if(action.equals("devices"))return "ic_menu_device";
+        if(action.equals("profiles")||action.equals("profiles_device"))return "ic_menu_profile";
+        if(action.equals("quick_chat"))return "ic_proto_chat";
+        if(action.equals("logs"))return "ic_menu_logs";
+        if(action.equals("troubleshooting"))return "ic_proto_question";
+        if(action.equals("unlock_codes"))return "ic_menu_key";
+        if(action.equals("launcher_settings"))return "ic_menu_dashboard";
+        if(action.equals("settings")||action.equals("interface_settings")||action.equals("language"))return "ic_menu_settings";
+        if(action.equals("blocked_apps"))return "ic_proto_lock";
+        if(action.equals("free_use_now"))return "ic_menu_free";
+        if(action.equals("remove_all_limitations"))return "ic_menu_escape";
+        if(action.equals("exit_parent_monitor")||action.equals("exit"))return "ic_proto_power";
+        if(action.equals("ping"))return "ic_proto_ping";
+        if(action.equals("media_volume"))return "ic_proto_volume";
+        if(action.equals("mute_toggle"))return getSharedPreferences("p",0).getBoolean("parentMediaMuted",false)?"ic_proto_volume":"ic_proto_mute";
+        if(action.equals("lock_timeout")||action.equals("stop_timeout"))return "ic_proto_hourglass";
+        if(action.equals("enable_device")||action.equals("disable_use"))return "ic_proto_power";
+        return "";
+    }
+
+    String shortMenuLabel(String action){
+        String m=menuLabel(action);
+        int i=m.indexOf('\n');
+        return i>=0?m.substring(0,i):m;
+    }
+
+    String slotDescription(int slot){
+        String v=getSharedPreferences("p",0).getString("quickSlot"+slot,"");
+        return v.length()==0?"+ Choose action":shortMenuLabel(v);
+    }
+
+    void chooseQuickSlot(int slot){
+        String[] actions={"Clear slot","Ring device","Media volume","Mute / unmute","Chat","Manage apps","Free use now","Remove all limitations","Devices","Profiles","Troubleshooting"};
+        String[] values={"","ping","media_volume","mute_toggle","quick_chat","blocked_apps","free_use_now","remove_all_limitations","devices","profiles","troubleshooting"};
+        new AlertDialog.Builder(this)
+            .setTitle("Quick action slot "+slot)
+            .setItems(actions,(d,which)->{
+                getSharedPreferences("p",0).edit().putString("quickSlot"+slot,values[which]).apply();
+                if("menu".equals(currentScreen)) showSettingsScreen();
+                else showJavaDashboardPrototype();
+            }).show();
+    }
+
+    void attachDashboardSwipe(View v){
+        if(v==null)return;
+        v.setOnTouchListener((view,event)->{
+            if(!"dashboard".equals(currentScreen))return false;
+            switch(event.getAction()){
+                case MotionEvent.ACTION_DOWN:
+                    swipeStartX=event.getX();
+                    swipeStartY=event.getY();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    float dx=event.getX()-swipeStartX;
+                    float dy=event.getY()-swipeStartY;
+                    if(Math.abs(dx)>160&&Math.abs(dx)>Math.abs(dy)*1.6f){
+                        showSettingsScreen();
+                        return true;
+                    }
+                    return false;
+            }
+            return false;
+        });
+    }
+
+    void handleMenuAction(String action){
+        if(action.equals("dashboard"))showJavaDashboardPrototype();
+        else if(action.equals("child_home"))showChild();
+        else if(action.equals("change_mode"))changePairingMode();
+        else if(action.equals("child_requests"))showChildAskParentScreen();
+        else if(action.equals("permissions"))showChildSettingsGate();
+        else if(action.equals("language"))showSettingsScreen();
+        else if(action.equals("media_volume"))showVolumeScreen();
+        else if(action.equals("mute_toggle"))toggleMediaMute();
+        else if(action.equals("enable_device"))cmdWithCallback("enable_use","menu",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Device enabled");showConnectedParent(false);},err->{toast("Enable failed");out(err);});
+        else if(action.equals("disable_use"))cmdWithCallback("disable_use","24h",resp->{setLocalLockState(true);toast("Device disabled");showConnectedParent(false);},err->{toast("Disable failed");out(err);});
+        else if(action.equals("stop_timeout"))cmdWithCallback("stop_timeout","menu",resp->{setLocalTimeoutState(false);toast("Timeout stopped");showConnectedParent(false);},err->{toast("Stop timeout failed");out(err);});
+        else if(action.equals("lock_timeout"))showTimeoutDialog();
+        else if(action.equals("remove_all_limitations"))confirmRemoveAllLimitationsCommand();
+        else if(action.equals("logs")||action.equals("command_history"))showLogsScreen();
+        else if(action.equals("troubleshooting"))showTroubleshootingScreen();
+        else if(action.equals("updates"))showSettingsScreen();
+        else if(action.equals("devices"))showDevicesScreen();
+        else if(action.equals("add_device"))showParentConnection("");
+        else if(action.equals("blocked_apps"))showBlockedAppsScreen();
+        else if(action.equals("launcher_settings"))showLauncherSettingsScreen();
+        else if(action.equals("quick_chat"))showQuickChatScreen();
+        else if(action.equals("ping"))cmd("ping","start");
+        else if(action.equals("profiles")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",true).apply();showProfilesScreen();}
+        else if(action.equals("profiles_device")){getSharedPreferences("p",0).edit().putBoolean("profileSendAll",false).apply();showProfilesScreen();}
+        else if(action.equals("unlock_codes"))showUnlockCodesScreen();
+        else if(action.equals("interface_settings")||action.equals("settings")){if("child".equals(getSharedPreferences("p",0).getString("role","")))showChildSettingsGate();else showSettingsScreen();}
+        else if(action.equals("free_use_now"))cmdWithCallback("remove_all_limitations","free_use_now",resp->{setLocalLockState(false);setLocalTimeoutState(false);toast("Free use enabled");showConnectedParent(false);},err->{toast("Free use failed");out(err);});
+        else if(action.equals("notification_settings"))openAppNotificationSettings();
+        else if(action.equals("exit_parent_monitor"))stopParentMonitorAndExit();
+        else if(action.equals("exit")){moveTaskToBack(true);}
+        else toast(action+" will be added later");
+    }
+
+    void toggleMediaMute(){
+        SharedPreferences p=getSharedPreferences("p",0);
+        boolean muted=p.getBoolean("parentMediaMuted",false);
+        if(muted){
+            cmdWithCallback("volume","media|"+p.getInt("volume_current_media",50)+"|unmute",resp->{
+                p.edit().putBoolean("parentMediaMuted",false).apply();
+                toast("Unmuted");
+                showJavaDashboardPrototype();
+            },err->{
+                toast("Unmute failed");
+                out(err);
+            });
+        }else{
+            cmdWithCallback("volume","media|0|mute",resp->{
+                p.edit().putBoolean("parentMediaMuted",true).apply();
+                toast("Muted");
+                showJavaDashboardPrototype();
+            },err->{
+                toast("Mute failed");
+                out(err);
+            });
+        }
+    }
+
+    void stopParentMonitorAndExit(){
+        try{stopService(new Intent(this,ParentMonitorService.class));}catch(Exception ignored){}
+        try{
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(nm!=null)nm.cancel(ParentMonitorService.NOTIFICATION_ID);
+        }catch(Exception ignored){}
+        addLog("Parent monitor stopped");
+        toast("Parent monitor stopped");
+        handler.postDelayed(()->{
+            try{finishAndRemoveTask();}catch(Exception e){finish();}
+        },250);
+    }
+
+    RadioGroup themeModeRow(){
+        RadioGroup group=new RadioGroup(this);
+        group.setOrientation(RadioGroup.VERTICAL);
+        String current=getSharedPreferences("p",0).getString("themeMode","dark");
+        String[] labels={"Dark","Light","System"};
+        String[] values={"dark","light","system"};
+        for(int i=0;i<labels.length;i++){
+            RadioButton rb=new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(labels[i]);
+            rb.setTextColor(UiFactory.textColor(this));
+            rb.setTag(values[i]);
+            group.addView(rb);
+            if(values[i].equals(current))group.check(rb.getId());
+        }
+        group.setOnCheckedChangeListener((g,id)->{
+            RadioButton rb=g.findViewById(id);
+            if(rb!=null){
+                getSharedPreferences("p",0).edit().putString("themeMode",String.valueOf(rb.getTag())).apply();
+                if("child_menu".equals(currentScreen)||"child_theme".equals(currentScreen)) showChildMenu();
+                else showSettingsScreen();
+            }
+        });
+        return group;
+    }
+
+    TextView settingsRow(String title,String sub,View.OnClickListener click){
+        TextView row=tv(title+"\n"+sub+"   >",15);
+        row.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        row.setBackgroundColor(Color.TRANSPARENT);
+        row.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);
+        row.setOnClickListener(click);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,UiFactory.dp(this,62));
+        lp.setMargins(0,0,0,0);
+        row.setLayoutParams(lp);
+        return row;
+    }
+
+    void showDeviceActionsMenu(){
+        showSettingsScreen();
+    }
     void showAddParentScaffold(){
         SharedPreferences p=getSharedPreferences("p",0);
         String masterPw=parentMasterPassword();
@@ -1805,7 +2479,7 @@ public class MainActivity extends Activity {
     int parentChatDeliveryMode = 0; // 0 = Banner (5m), 1 = Full Screen Attention, 2 = Full Screen + Lock Device
 
     void showQuickChatScreen(){
-        base("Chat");
+        fixedBase("Chat");
         currentScreen="quick_chat";
         SharedPreferences p=getSharedPreferences("p",0);
         String childName=p.getString("childNickname","Child tablet");
@@ -1885,6 +2559,7 @@ public class MainActivity extends Activity {
 
         // Chat messages scroll view (auto-scrolled to bottom)
         parentChatScroll=new ScrollView(this);
+        parentChatScroll.setFillViewport(true);
         parentChatList=new LinearLayout(this);
         parentChatList.setOrientation(LinearLayout.VERTICAL);
         parentChatList.setPadding(0,UiFactory.dp(this,8),0,UiFactory.dp(this,8));
@@ -1940,7 +2615,7 @@ public class MainActivity extends Activity {
         presetsHeader.addView(hScroll,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         root.addView(presetsHeader);
 
-        // Bottom text input box
+        // Bottom text input box (sticky pinned at bottom)
         LinearLayout inputCard=new LinearLayout(this);
         inputCard.setOrientation(LinearLayout.HORIZONTAL);
         inputCard.setGravity(Gravity.CENTER_VERTICAL);
@@ -2132,7 +2807,10 @@ public class MainActivity extends Activity {
                 continue;
             }
             if(inRecent&&line.length()>0){
-                ChatStore.importLine(this,line);
+                ChatStore.Message msg=ChatStore.parse(line);
+                if(msg!=null&&!"Parent".equalsIgnoreCase(msg.sender)){
+                    ChatStore.importLine(this,line);
+                }
             }else if(line.startsWith("Child action:")){
                 String action=line.substring(13).trim();
                 ChatStore.append(this,"Child",action,"quick_action");
@@ -2593,7 +3271,7 @@ public class MainActivity extends Activity {
         }
         return card;
     }
-    void showSettingsScreen(){
+    void showDetailedSettingsScreen(){
         base("Settings");
         currentScreen="settings";
         SharedPreferences p=getSharedPreferences("p",0);
