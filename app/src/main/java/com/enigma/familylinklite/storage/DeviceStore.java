@@ -245,6 +245,52 @@ public final class DeviceStore {
         return count;
     }
 
+    public static synchronized void updateFromUsageResponse(Context context, String deviceId, String resp) {
+        if (resp == null || resp.trim().length() == 0 || deviceId == null) return;
+        List<ChildDevice> list = getAllDevices(context);
+        for (ChildDevice d : list) {
+            if (d.id.equals(deviceId)) {
+                for (String line : resp.split("\\n")) {
+                    String clean = line.trim();
+                    if (clean.startsWith("Total active:") || clean.startsWith("Today minutes:")) {
+                        try {
+                            String num = clean.replaceAll("[^0-9]", "");
+                            if (num.length() > 0) d.todayMinutes = Long.parseLong(num);
+                        } catch (Exception ignored) {}
+                    } else if (clean.startsWith("CURRENT_APP:")) {
+                        d.currentApp = clean.substring(12).trim();
+                    } else if (clean.startsWith("BATTERY:")) {
+                        try { d.battery = Integer.parseInt(clean.substring(8).trim()); } catch (Exception ignored) {}
+                    } else if (clean.startsWith("CHARGING:")) {
+                        d.isCharging = Boolean.parseBoolean(clean.substring(9).trim());
+                    } else if (clean.startsWith("WIFI_BARS:")) {
+                        try { d.wifiBars = Integer.parseInt(clean.substring(10).trim()); } catch (Exception ignored) {}
+                    } else if (clean.startsWith("LOCK_ACTIVE:")) {
+                        d.isLocked = Boolean.parseBoolean(clean.substring(12).trim());
+                    } else if (clean.startsWith("ASK_PARENT_REQUESTED:")) {
+                        boolean pending = Boolean.parseBoolean(clean.substring(21).trim());
+                        if (!pending) {
+                            d.lastUnlockRequestReason = "";
+                            d.lastUnlockRequestAt = 0;
+                        }
+                    } else if (clean.startsWith("ASK_PARENT_REASON:")) {
+                        d.lastUnlockRequestReason = clean.substring(18).trim();
+                    } else if (clean.startsWith("ASK_PARENT_AT:")) {
+                        try { d.lastUnlockRequestAt = Long.parseLong(clean.substring(14).trim()); } catch (Exception ignored) {}
+                    }
+                }
+                d.lastStatusMs = System.currentTimeMillis();
+                d.pairingMismatch = false;
+                break;
+            }
+        }
+        SharedPreferences p = context.getSharedPreferences(AppConfig.PREFS, 0);
+        saveDeviceListInternal(p, list);
+        if (deviceId.equals(p.getString(PREF_ACTIVE_DEVICE_ID, ""))) {
+            syncActiveDeviceToLegacyPrefs(context);
+        }
+    }
+
     private static void saveDeviceListInternal(SharedPreferences p, List<ChildDevice> list) {
         JSONArray arr = new JSONArray();
         for (ChildDevice d : list) {

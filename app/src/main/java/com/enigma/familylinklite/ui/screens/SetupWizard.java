@@ -235,4 +235,78 @@ public final class SetupWizard {
         row.setLayoutParams(rlp);
         return row;
     }
+
+    /**
+     * Renders Step 3 for Child: Device Linked & Ready
+     */
+    public static void renderChildReadyStep(
+            Activity context,
+            LinearLayout root,
+            String parentName,
+            boolean allPermsGranted,
+            Runnable onOpenLauncher
+    ) {
+        renderStepHeader(context, root, 3, "Setup Complete");
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(UiFactory.dp(context, 20), UiFactory.dp(context, 24), UiFactory.dp(context, 20), UiFactory.dp(context, 24));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(UiFactory.isDark(context) ? UiFactory.panel(context) : Color.WHITE);
+        bg.setCornerRadius(UiFactory.dp(context, 16));
+        bg.setStroke(UiFactory.dp(context, 1), UiFactory.isDark(context) ? UiFactory.border(context) : Color.rgb(226, 232, 240));
+        card.setBackground(bg);
+
+        TextView icon = new TextView(context);
+        icon.setText("🎉");
+        icon.setTextSize(48);
+        icon.setGravity(Gravity.CENTER);
+        card.addView(icon);
+
+        TextView title = UiFactory.text(context, "Device is linked", 22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, UiFactory.dp(context, 12), 0, UiFactory.dp(context, 4));
+        card.addView(title);
+
+        TextView sub = UiFactory.mutedText(context, "Successfully connected to " + (parentName != null && parentName.length() > 0 ? parentName : "Parent Control") + ".\nYour child launcher is ready to use.", 14);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, 0, 0, UiFactory.dp(context, 16));
+        card.addView(sub);
+
+        if (!allPermsGranted) {
+            LinearLayout reminderBox = new LinearLayout(context);
+            reminderBox.setOrientation(LinearLayout.HORIZONTAL);
+            reminderBox.setGravity(Gravity.CENTER_VERTICAL);
+            reminderBox.setPadding(UiFactory.dp(context, 12), UiFactory.dp(context, 10), UiFactory.dp(context, 12), UiFactory.dp(context, 10));
+            
+            GradientDrawable rbg = new GradientDrawable();
+            rbg.setColor(UiFactory.isDark(context) ? Color.rgb(35, 45, 60) : Color.rgb(241, 245, 249));
+            rbg.setCornerRadius(UiFactory.dp(context, 10));
+            reminderBox.setBackground(rbg);
+
+            TextView infoIcon = new TextView(context);
+            infoIcon.setText("ℹ️");
+            infoIcon.setTextSize(16);
+            reminderBox.addView(infoIcon);
+
+            TextView reminderText = UiFactory.mutedText(context, "You can configure or grant additional permissions anytime from Settings.", 12);
+            reminderText.setPadding(UiFactory.dp(context, 8), 0, 0, 0);
+            reminderBox.addView(reminderText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.setMargins(0, 0, 0, UiFactory.dp(context, 16));
+            card.addView(reminderBox, rlp);
+        }
+
+        Button launchBtn = UiFactory.primaryButton(context, "Open Child Launcher 🚀");
+        launchBtn.setTextSize(15);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 50));
+        card.addView(launchBtn, blp);
+        launchBtn.setOnClickListener(v -> onOpenLauncher.run());
+
+        root.addView(card);
+    }
 }

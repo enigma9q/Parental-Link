@@ -176,12 +176,17 @@ public final class UiFactory {
 
         String screenTitle = title == null || title.trim().length() == 0 ? "Parental-Link" : title.trim();
         if (homeClick != null) {
-            TextView backBtn = text(activity, "\u2190", 24);
-            backBtn.setGravity(android.view.Gravity.CENTER);
+            TextView backBtn = new TextView(activity);
+            backBtn.setText("\u2190");
+            backBtn.setTextSize(24);
             backBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             backBtn.setTextColor(textColor(activity));
-            backBtn.setPadding(0, 0, dp(activity, 12), 0);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(activity, 38), dp(activity, 44));
+            backBtn.setGravity(android.view.Gravity.CENTER);
+            backBtn.setIncludeFontPadding(false);
+            backBtn.setPadding(0, 0, 0, 0);
+            backBtn.setBackground(actionShape(activity, isDark(activity) ? Color.rgb(22, 30, 40) : Color.WHITE, 12, border(activity)));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 36));
+            blp.setMargins(0, 0, dp(activity, 10), 0);
             bar.addView(backBtn, blp);
             backBtn.setOnClickListener(homeClick::onClick);
         } else if (userMenuClick != null) {
@@ -208,9 +213,15 @@ public final class UiFactory {
             user.setOnClickListener(userMenuClick::onClick);
         }
 
-        TextView name = text(activity, screenTitle, 20);
+        TextView name = new TextView(activity);
+        name.setText(screenTitle);
+        name.setTextSize(20);
+        name.setTextColor(textColor(activity));
         name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
+        name.setIncludeFontPadding(false);
+        name.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        name.setPadding(dp(activity, 2), 0, dp(activity, 4), 0);
         bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         host.addView(bar, 0);

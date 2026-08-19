@@ -11,8 +11,15 @@ public final class ChatStore {
     private ChatStore() {}
 
     private static final String PREF = "p";
-    private static final String KEY = "chatHistory";
+    private static final String DEFAULT_KEY = "chatHistory";
     private static final int MAX = 30;
+
+    private static String storeKey(String deviceId) {
+        if (deviceId != null && deviceId.trim().length() > 0) {
+            return "chatHistory_" + deviceId.trim();
+        }
+        return DEFAULT_KEY;
+    }
 
     public static class Message {
         public final String time;
@@ -76,18 +83,26 @@ public final class ChatStore {
     }
 
     public static synchronized void append(Context c, String who, String text, String status) {
+        append(c, null, who, text, status);
+    }
+
+    public static synchronized void append(Context c, String deviceId, String who, String text, String status) {
         if (text == null || text.trim().length() == 0) return;
         if (who == null || who.length() == 0) who = "Chat";
         if (status == null) status = "";
 
         Message msg = new Message(now(), who, text.trim(), status);
-        appendMessage(c, msg);
+        appendMessage(c, deviceId, msg);
     }
 
     public static synchronized void importLine(Context c, String rawLine) {
+        importLine(c, null, rawLine);
+    }
+
+    public static synchronized void importLine(Context c, String deviceId, String rawLine) {
         Message msg = parse(rawLine);
         if (msg == null || msg.text.length() == 0) return;
-        appendMessage(c, msg);
+        appendMessage(c, deviceId, msg);
     }
 
     private static String normalizeText(String txt) {
@@ -100,9 +115,10 @@ public final class ChatStore {
         return s.toLowerCase(Locale.US).replaceAll("[^a-zA-Z0-9]", "");
     }
 
-    private static synchronized void appendMessage(Context c, Message msg) {
+    private static synchronized void appendMessage(Context c, String deviceId, Message msg) {
         SharedPreferences p = c.getSharedPreferences(PREF, 0);
-        String old = p.getString(KEY, "");
+        String k = storeKey(deviceId);
+        String old = p.getString(k, "");
         String[] lines = old.length() == 0 ? new String[0] : old.split("\\n");
 
         String normMsg = normalizeText(msg.text);
@@ -126,15 +142,23 @@ public final class ChatStore {
             if (lines[i].trim().length() > 0) sb.append(lines[i].trim()).append('\n');
         }
         sb.append(msg.toLine());
-        p.edit().putString(KEY, sb.toString()).apply();
+        p.edit().putString(k, sb.toString()).apply();
     }
 
     public static String history(Context c) {
-        return c.getSharedPreferences(PREF, 0).getString(KEY, "");
+        return history(c, null);
+    }
+
+    public static String history(Context c, String deviceId) {
+        return c.getSharedPreferences(PREF, 0).getString(storeKey(deviceId), "");
     }
 
     public static String lastLines(Context c, int maxLines) {
-        String h = history(c);
+        return lastLines(c, null, maxLines);
+    }
+
+    public static String lastLines(Context c, String deviceId, int maxLines) {
+        String h = history(c, deviceId);
         if (h.length() == 0) return "No chat messages yet.";
         String[] lines = h.split("\\n");
         StringBuilder sb = new StringBuilder();
@@ -146,7 +170,11 @@ public final class ChatStore {
     }
 
     public static String[] recentLines(Context c, int maxLines) {
-        String h = history(c);
+        return recentLines(c, null, maxLines);
+    }
+
+    public static String[] recentLines(Context c, String deviceId, int maxLines) {
+        String h = history(c, deviceId);
         if (h.length() == 0) return new String[0];
         String[] lines = h.split("\\n");
         int count = Math.max(1, maxLines);
@@ -159,22 +187,31 @@ public final class ChatStore {
     }
 
     public static synchronized void deleteLastMessage(Context c) {
+        deleteLastMessage(c, null);
+    }
+
+    public static synchronized void deleteLastMessage(Context c, String deviceId) {
         SharedPreferences p = c.getSharedPreferences(PREF, 0);
-        String old = p.getString(KEY, "");
+        String k = storeKey(deviceId);
+        String old = p.getString(k, "");
         if (old.length() == 0) return;
         String[] lines = old.split("\\n");
         if (lines.length <= 1) {
-            clear(c);
+            clear(c, deviceId);
             return;
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < lines.length - 1; i++) {
             if (lines[i].trim().length() > 0) sb.append(lines[i].trim()).append('\n');
         }
-        p.edit().putString(KEY, sb.toString().trim()).apply();
+        p.edit().putString(k, sb.toString().trim()).apply();
     }
 
     public static void clear(Context c) {
-        c.getSharedPreferences(PREF, 0).edit().remove(KEY).apply();
+        clear(c, null);
+    }
+
+    public static void clear(Context c, String deviceId) {
+        c.getSharedPreferences(PREF, 0).edit().remove(storeKey(deviceId)).apply();
     }
 }

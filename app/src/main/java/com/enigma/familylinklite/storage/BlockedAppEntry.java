@@ -8,15 +8,30 @@ public final class BlockedAppEntry {
     public final String label;
     public final String pkg;
     public final String untilText;
+    public final boolean isSystem;
 
     public BlockedAppEntry(String label, String pkg, String untilText) {
+        this(label, pkg, untilText, isLikelySystemPackage(pkg));
+    }
+
+    public BlockedAppEntry(String label, String pkg, String untilText, boolean isSystem) {
         this.label = label == null ? "" : label.trim();
         this.pkg = pkg == null ? "" : pkg.trim();
         this.untilText = untilText == null ? "" : untilText.trim();
+        this.isSystem = isSystem || isLikelySystemPackage(this.pkg);
     }
 
     public String displayName() {
         return label.length() > 0 ? label : pkg;
+    }
+
+    public static boolean isLikelySystemPackage(String pkg) {
+        if (pkg == null) return false;
+        String p = pkg.toLowerCase();
+        return p.startsWith("com.android.") || p.startsWith("android")
+            || p.startsWith("com.google.android.") || p.startsWith("com.sec.android.")
+            || p.startsWith("com.samsung.android.") || p.startsWith("com.huawei.")
+            || p.startsWith("com.miui.") || p.startsWith("com.oppo.") || p.startsWith("com.vivo.");
     }
 
     public static ArrayList<BlockedAppEntry> parseList(String raw) {
@@ -43,8 +58,9 @@ public final class BlockedAppEntry {
             if (l.length() == 0) continue;
             String low = l.toLowerCase();
             if (low.startsWith("apps") || low.startsWith("error")) continue;
-            String[] p = l.split("\\|", 2);
-            if (p.length >= 2) out.add(new BlockedAppEntry(p[0], p[1], ""));
+            String[] p = l.split("\\|", 3);
+            boolean isSys = (p.length >= 3 && "system".equalsIgnoreCase(p[2])) || (p.length >= 2 && isLikelySystemPackage(p[1]));
+            if (p.length >= 2) out.add(new BlockedAppEntry(p[0], p[1], "", isSys));
         }
         sortByName(out);
         return out;

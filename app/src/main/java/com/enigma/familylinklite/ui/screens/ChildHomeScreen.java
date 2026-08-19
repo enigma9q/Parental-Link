@@ -118,51 +118,68 @@ public final class ChildHomeScreen {
 
         if (!connected || showPairingDetails) {
             LinearLayout pairing = card(activity);
-            pairing.setPadding(UiFactory.dp(activity, 16), UiFactory.dp(activity, 16), UiFactory.dp(activity, 16), UiFactory.dp(activity, 16));
+            pairing.setPadding(UiFactory.dp(activity, 18), UiFactory.dp(activity, 18), UiFactory.dp(activity, 18), UiFactory.dp(activity, 18));
 
             LinearLayout header = new LinearLayout(activity);
             header.setOrientation(LinearLayout.HORIZONTAL);
             header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView pairTitle = UiFactory.text(activity, connected ? "Pairing details" : "Pair this device", 18);
+            TextView pairTitle = UiFactory.text(activity, connected ? "Pairing details" : "Scan to Connect", 18);
             pairTitle.setTypeface(Typeface.DEFAULT_BOLD);
             header.addView(pairTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-            TextView readyBadge = UiFactory.text(activity, "\u25CF Ready to pair", 12);
-            readyBadge.setTextColor(UiFactory.green());
+            TextView readyBadge = UiFactory.text(activity, "● Waiting for parent...", 12);
+            readyBadge.setTextColor(UiFactory.blue());
             readyBadge.setTypeface(Typeface.DEFAULT_BOLD);
-            readyBadge.setPadding(UiFactory.dp(activity, 8), UiFactory.dp(activity, 3), UiFactory.dp(activity, 8), UiFactory.dp(activity, 3));
-            readyBadge.setBackground(UiFactory.rounded(activity, UiFactory.isDark(activity) ? Color.rgb(20, 45, 28) : Color.rgb(230, 248, 235), 10));
+            readyBadge.setPadding(UiFactory.dp(activity, 8), UiFactory.dp(activity, 4), UiFactory.dp(activity, 8), UiFactory.dp(activity, 4));
+            readyBadge.setBackground(UiFactory.rounded(activity, UiFactory.isDark(activity) ? Color.rgb(25, 45, 75) : Color.rgb(225, 238, 255), 10));
             header.addView(readyBadge);
             pairing.addView(header);
 
-            pairViews.code = UiFactory.text(activity, "--- ---", 36);
+            TextView instruct = UiFactory.mutedText(activity, "1. Open Parental-Link on the parent phone\n2. Tap Pair child device and scan this QR code", 13);
+            instruct.setPadding(0, UiFactory.dp(activity, 8), 0, UiFactory.dp(activity, 8));
+            pairing.addView(instruct);
+
+            // QR Box in clean white container
+            FrameLayout qrBox = new FrameLayout(activity);
+            android.graphics.drawable.GradientDrawable qrBg = new android.graphics.drawable.GradientDrawable();
+            qrBg.setColor(Color.WHITE);
+            qrBg.setCornerRadius(UiFactory.dp(activity, 16));
+            qrBg.setStroke(UiFactory.dp(activity, 1), Color.rgb(226, 232, 240));
+            qrBox.setBackground(qrBg);
+            int boxPad = UiFactory.dp(activity, 12);
+            qrBox.setPadding(boxPad, boxPad, boxPad, boxPad);
+
+            pairViews.qr = new ImageView(activity);
+            pairViews.qr.setAdjustViewBounds(true);
+            int qrSize = isWide(activity) ? 170 : 190;
+            FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(UiFactory.dp(activity, qrSize), UiFactory.dp(activity, qrSize), Gravity.CENTER);
+            qrBox.addView(pairViews.qr, qlp);
+
+            LinearLayout.LayoutParams qrBoxLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            qrBoxLp.gravity = Gravity.CENTER_HORIZONTAL;
+            qrBoxLp.setMargins(0, UiFactory.dp(activity, 6), 0, UiFactory.dp(activity, 10));
+            pairing.addView(qrBox, qrBoxLp);
+
+            TextView orCode = UiFactory.mutedText(activity, "Or enter pairing code manually:", 12);
+            orCode.setGravity(Gravity.CENTER);
+            pairing.addView(orCode);
+
+            pairViews.code = UiFactory.text(activity, "--- ---", 32);
             pairViews.code.setGravity(Gravity.CENTER);
             pairViews.code.setTypeface(Typeface.DEFAULT_BOLD);
             pairViews.code.setTextColor(UiFactory.blue());
-            pairViews.code.setPadding(0, UiFactory.dp(activity, 12), 0, UiFactory.dp(activity, 4));
+            pairViews.code.setPadding(0, UiFactory.dp(activity, 2), 0, UiFactory.dp(activity, 2));
             pairing.addView(pairViews.code);
 
-            pairViews.countdown = UiFactory.mutedText(activity, "IP: -- \u2022 Code refreshes in --", 13);
+            pairViews.countdown = UiFactory.mutedText(activity, "Code refreshes automatically", 12);
             pairViews.countdown.setGravity(Gravity.CENTER);
             pairViews.countdown.setPadding(0, 0, 0, UiFactory.dp(activity, 6));
             pairing.addView(pairViews.countdown);
 
             pairViews.expiry = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
             pairViews.expiry.setMax(300);
-            pairing.addView(pairViews.expiry, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(activity, 6)));
+            pairing.addView(pairViews.expiry, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(activity, 4)));
 
-            pairViews.qr = new ImageView(activity);
-            pairViews.qr.setAdjustViewBounds(true);
-            int qrSize = isWide(activity) ? 180 : 210;
-            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(UiFactory.dp(activity, qrSize), UiFactory.dp(activity, qrSize));
-            qlp.gravity = Gravity.CENTER_HORIZONTAL;
-            qlp.setMargins(0, UiFactory.dp(activity, 10), 0, UiFactory.dp(activity, 10));
-            pairing.addView(pairViews.qr, qlp);
-
-            TextView helpText = UiFactory.mutedText(activity, connected ? "Pairing details are normally hidden after initial setup." : "On your parent phone: open Parental-Link, tap Pair child device, and enter the code above or scan the QR.", 12);
-            helpText.setGravity(Gravity.CENTER);
-            helpText.setPadding(UiFactory.dp(activity, 6), 0, UiFactory.dp(activity, 6), 0);
-            pairing.addView(helpText);
             root.addView(pairing);
         }
 
