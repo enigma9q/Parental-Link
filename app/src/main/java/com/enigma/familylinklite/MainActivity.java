@@ -2591,20 +2591,20 @@ public class MainActivity extends Activity {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,9),UiFactory.dp(this,8),UiFactory.dp(this,9));
-        TextView iv=tv(deviceIconEmoji(icon),32);
+        row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,6),UiFactory.dp(this,8),UiFactory.dp(this,6));
+        TextView iv=tv(deviceIconEmoji(icon),22);
         iv.setGravity(Gravity.CENTER);
         iv.setIncludeFontPadding(false);
-        iv.setBackground(UiFactory.actionShape(this,UiFactory.panel(this),14,UiFactory.border(this)));
-        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(UiFactory.dp(this,60),UiFactory.dp(this,60));
-        ilp.setMargins(0,0,UiFactory.dp(this,12),0);
+        iv.setBackground(UiFactory.actionShape(this,UiFactory.panel(this),12,UiFactory.border(this)));
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(UiFactory.dp(this,42),UiFactory.dp(this,42));
+        ilp.setMargins(0,0,UiFactory.dp(this,10),0);
         row.addView(iv,ilp);
         LinearLayout bodyBox=new LinearLayout(this);
         bodyBox.setOrientation(LinearLayout.VERTICAL);
-        TextView main=tv(title,16);
+        TextView main=tv(title,15);
         main.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         main.setSingleLine(true);
-        TextView detail=UiFactory.mutedText(this,sub==null?"":sub,13);
+        TextView detail=UiFactory.mutedText(this,sub==null?"":sub,12);
         detail.setSingleLine(false);
         detail.setMaxLines(2);
         bodyBox.addView(main);
@@ -2613,16 +2613,16 @@ public class MainActivity extends Activity {
         if(statusColor!=0){
             TextView dot=tv("",1);
             dot.setBackground(UiFactory.rounded(this,statusColor,99));
-            LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(UiFactory.dp(this,12),UiFactory.dp(this,12));
-            dlp.setMargins(UiFactory.dp(this,8),0,UiFactory.dp(this,6),0);
+            LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(UiFactory.dp(this,10),UiFactory.dp(this,10));
+            dlp.setMargins(UiFactory.dp(this,6),0,UiFactory.dp(this,6),0);
             row.addView(dot,dlp);
         }
         if(action!=null){
             Button b=iconTextButton("Edit".equalsIgnoreCase(action)?"ic_proto_edit":"ic_proto_plus",action);
             b.setTextSize(12);
-            b.setPadding(UiFactory.dp(this,10),0,UiFactory.dp(this,10),0);
-            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,40));
-            blp.setMargins(UiFactory.dp(this,8),0,0,0);
+            b.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,36));
+            blp.setMargins(UiFactory.dp(this,6),0,0,0);
             row.addView(b,blp);
             b.setOnClickListener(click);
         }
@@ -2633,12 +2633,12 @@ public class MainActivity extends Activity {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,8),UiFactory.dp(this,8),UiFactory.dp(this,8));
+        row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,6),UiFactory.dp(this,8),UiFactory.dp(this,6));
         ImageView iv=new ImageView(this);
         int res=getResources().getIdentifier(icon,"drawable",getPackageName());
         iv.setImageResource(res!=0?res:R.drawable.ic_proto_question);
         iv.setColorFilter(UiFactory.blue());
-        row.addView(iv,new LinearLayout.LayoutParams(UiFactory.dp(this,34),UiFactory.dp(this,34)));
+        row.addView(iv,new LinearLayout.LayoutParams(UiFactory.dp(this,24),UiFactory.dp(this,24)));
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         TextView t=tv(title,15);
@@ -2646,11 +2646,11 @@ public class MainActivity extends Activity {
         TextView s=UiFactory.mutedText(this,sub,12);
         box.addView(t);
         box.addView(s);
-        box.setPadding(UiFactory.dp(this,12),0,0,0);
+        box.setPadding(UiFactory.dp(this,10),0,0,0);
         row.addView(box,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        TextView arrow=UiFactory.mutedText(this,">",18);
+        TextView arrow=UiFactory.mutedText(this,"›",20);
         arrow.setGravity(Gravity.CENTER);
-        row.addView(arrow,new LinearLayout.LayoutParams(UiFactory.dp(this,24),UiFactory.dp(this,40)));
+        row.addView(arrow,new LinearLayout.LayoutParams(UiFactory.dp(this,24),UiFactory.dp(this,36)));
         row.setOnClickListener(click);
         return row;
     }
@@ -3535,7 +3535,46 @@ public class MainActivity extends Activity {
         logs.setOnClickListener(v->showLogsScreen());
         export.setOnClickListener(v->{String data=getSharedPreferences("p",0).getString("logs","");Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_SUBJECT,"Parental-Link logs");send.putExtra(Intent.EXTRA_TEXT,data.length()>0?data:"No logs");startActivity(Intent.createChooser(send,"Export logs"));});
     }
-    View diagnosticRow(String label,String value,String state,String detail){boolean bad="X".equals(state);boolean unknown="?".equals(state);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setBackgroundColor(UiFactory.bg(this));LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(UiFactory.dp(this,10),UiFactory.dp(this,8),UiFactory.dp(this,8),UiFactory.dp(this,8));LinearLayout texts=new LinearLayout(this);texts.setOrientation(LinearLayout.VERTICAL);TextView title=tv(label,15);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);title.setSingleLine(false);TextView sub=UiFactory.mutedText(this,(value==null?"":value)+(detail!=null&&detail.length()>0?" - "+detail:""),13);sub.setSingleLine(false);sub.setMaxLines(2);sub.setEllipsize(TextUtils.TruncateAt.END);texts.addView(title,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));texts.addView(sub,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));row.addView(texts,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));TextView icon=tv(bad?"Fix":(unknown?"Check":"OK"),12);icon.setGravity(Gravity.CENTER);icon.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);icon.setTextColor(Color.WHITE);icon.setIncludeFontPadding(false);icon.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(bad?UiFactory.red():(unknown?Color.rgb(120,130,145):UiFactory.green()));bg.setCornerRadius(UiFactory.dp(this,999));icon.setBackground(bg);LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,26));ilp.setMargins(UiFactory.dp(this,8),0,0,0);row.addView(icon,ilp);box.addView(row,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));View divider=new View(this);divider.setBackgroundColor(UiFactory.border(this));box.addView(divider,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,1));box.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));return box;}
+    View diagnosticRow(String label,String value,String state,String detail){
+        boolean bad="X".equals(state);
+        boolean unknown="?".equals(state);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0,UiFactory.dp(this,6),0,UiFactory.dp(this,6));
+        LinearLayout texts=new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title=tv(label,15);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setSingleLine(true);
+        TextView sub=UiFactory.mutedText(this,(value==null?"":value)+(detail!=null&&detail.length()>0?" - "+detail:""),12);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(title,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        texts.addView(sub,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(texts,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        TextView icon=tv(bad?"Fix":(unknown?"Check":"OK"),12);
+        icon.setGravity(Gravity.CENTER);
+        icon.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        icon.setTextColor(Color.WHITE);
+        icon.setIncludeFontPadding(false);
+        icon.setPadding(UiFactory.dp(this,8),0,UiFactory.dp(this,8),0);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(bad?UiFactory.red():(unknown?Color.rgb(120,130,145):UiFactory.green()));
+        bg.setCornerRadius(UiFactory.dp(this,999));
+        icon.setBackground(bg);
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,26));
+        ilp.setMargins(UiFactory.dp(this,8),0,0,0);
+        row.addView(icon,ilp);
+        box.addView(row,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        View divider=new View(this);
+        divider.setBackgroundColor(UiFactory.border(this));
+        box.addView(divider,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,1));
+        box.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
     View statusRow(String label,boolean ok,String detail){return diagnosticRow(label,detail,ok?"\u2713":"X","");}
     String lastCheckedText(long last){if(last<=0)return "Not checked yet";long min=(System.currentTimeMillis()-last)/60000;return "Last checked "+elapsedMinutesText(min)+" ago";}
     void remotePermissionRows(SharedPreferences p,boolean connected,String checked){

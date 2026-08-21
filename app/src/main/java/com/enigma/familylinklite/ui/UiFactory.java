@@ -176,26 +176,28 @@ public final class UiFactory {
 
         String screenTitle = title == null || title.trim().length() == 0 ? "Parental-Link" : title.trim();
         if (homeClick != null) {
+            FrameLayout backBox = new FrameLayout(activity);
+            backBox.setBackground(actionShape(activity, isDark(activity) ? Color.rgb(22, 30, 40) : Color.WHITE, 12, border(activity)));
             TextView backBtn = new TextView(activity);
-            backBtn.setText("\u2190");
-            backBtn.setTextSize(24);
+            backBtn.setText("←");
+            backBtn.setTextSize(22);
             backBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             backBtn.setTextColor(textColor(activity));
             backBtn.setGravity(android.view.Gravity.CENTER);
             backBtn.setIncludeFontPadding(false);
-            backBtn.setPadding(0, 0, 0, 0);
-            backBtn.setBackground(actionShape(activity, isDark(activity) ? Color.rgb(22, 30, 40) : Color.WHITE, 12, border(activity)));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 36));
+            backBtn.setPadding(0, 0, 0, dp(activity, 1));
+            backBox.addView(backBtn, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42));
             blp.setMargins(0, 0, dp(activity, 10), 0);
-            bar.addView(backBtn, blp);
-            backBtn.setOnClickListener(homeClick::onClick);
+            bar.addView(backBox, blp);
+            backBox.setOnClickListener(homeClick::onClick);
         } else if (userMenuClick != null) {
             FrameLayout userBox = new FrameLayout(activity);
             Button user = button(activity, "\u2630");
-            user.setTextSize(22);
-            user.setMinWidth(dp(activity, 48));
-            user.setMinHeight(dp(activity, 44));
-            LinearLayout.LayoutParams userLp = new LinearLayout.LayoutParams(dp(activity, 52), dp(activity, 46));
+            user.setTextSize(20);
+            user.setMinWidth(dp(activity, 42));
+            user.setMinHeight(dp(activity, 42));
+            LinearLayout.LayoutParams userLp = new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42));
             userLp.setMargins(0, 0, dp(activity, 10), 0);
             userBox.addView(user, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (hasAttention(prefs)) {
@@ -206,7 +208,7 @@ public final class UiFactory {
                 badge.setColor(blue());
                 dot.setBackground(badge);
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(activity, 9), dp(activity, 9), android.view.Gravity.RIGHT | android.view.Gravity.TOP);
-                dlp.setMargins(0, dp(activity, 8), dp(activity, 8), 0);
+                dlp.setMargins(0, dp(activity, 6), dp(activity, 6), 0);
                 userBox.addView(dot, dlp);
             }
             bar.addView(userBox, userLp);
