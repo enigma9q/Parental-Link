@@ -206,19 +206,27 @@ public class AttentionActivity extends Activity {
 
     void promptForParentUnlock() {
         String password = getSharedPreferences("p", 0).getString("parentPassword", "");
-        if (password.length() == 0) return;
+        String deviceId = getSharedPreferences("p", 0).getString("localDeviceId", "");
+        String dailyChallenge = ChildServerService.calculateDailyOfflineChallenge(deviceId, password);
 
         EditText input = new EditText(this);
-        input.setHint("Parent master password");
+        input.setHint("Master password or 6-digit code");
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this)
-                .setTitle("Parent unlock")
-                .setMessage("Enter the parent master password to end this local lock.")
+                .setTitle("Parent / Emergency Unlock")
+                .setMessage("Enter the parent master password or today's 6-digit emergency offline code to unlock.")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Unlock", (dialog, which) -> {
-                    if (!password.equals(input.getText().toString().trim())) return;
+                    String val = input.getText().toString().trim();
+                    if (val.isEmpty()) return;
+                    boolean passMatch = password.length() > 0 && password.equals(val);
+                    boolean challengeMatch = val.equals(dailyChallenge);
+                    if (!passMatch && !challengeMatch) {
+                        android.widget.Toast.makeText(this, "Incorrect password or emergency code", android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     getSharedPreferences("rules", 0).edit()
                             .remove("lock_until")
                             .remove("lock_mode")

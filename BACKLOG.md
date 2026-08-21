@@ -11,11 +11,48 @@ Before the app is treated as final/public:
 3. Move release signing to local/CI secrets only.
 4. Publish a clear migration plan, because Android treats a changed signing key as a different update trust chain.
 
-## UI and protocol follow-ups
+## UI and protocol follow-ups (Remaining Roadmap)
 
-- App icons: design a protocol for the child app to send compressed app icons or icon hashes to parent devices.
-- Parent-to-parent sync: implement real multi-parent command/status mirroring after the child storage model supports multiple parent keys.
-- Remote multi-parent removal authorization, supervisor handshake, and offline challenge recovery.
+- **Launcher Category Folders & Focus Desktops**: Auto-generated/parent-editable folders (Games, Education, Video, Tools) and profile-based focus desktops for homework/bedtime.
+
+## Done in v1.0.11
+
+- **App Icons Transfer & Caching Layer**:
+  - `app_icon` protocol streams high-resolution compressed PNG icons from child device to parent over local Wi-Fi.
+  - Memory and disk caching (`AppIconCache.java`) for instant native icon rendering in Manage Apps lists and details modal.
+- **Multi-Parent Supervision & State Mirroring**:
+  - Direct cryptographic key serialization in second parent invite QR links.
+  - Secondary parent devices immediately receive child keys and can query/control supervised devices.
+- **Emergency Offline Challenge Recovery**:
+  - Time-based daily 6-digit challenge code generator for emergency unlock when child device has no Wi-Fi.
+  - Parent Device Hub displays the daily unlock code; child timeout/lock screens accept either master password or emergency code.
+
+- **Modern 3-Step Child Onboarding Flow**:
+  - Step 1 (*Scan & Connect*): Clean high-contrast QR card, 6-digit PIN with auto-advance upon parent scan; enforced forward gate prevents skipping without parent handshake.
+  - Step 2 (*Permissions & Setup*): Actionable checklist for Default Launcher, Device Admin, Usage Access, Accessibility, Overlay, Notifications, and Battery Optimization.
+  - Step 3 (*Device is linked*): Confirmation screen with settings reminder for optional permissions and direct "Open Child Launcher 🚀" entry with launcher lock-in (no back navigation to setup).
+- **Manage Apps 3-Way Filter & System App Safeguards**:
+  - Filter chips for `[ 👤 User apps ]`, `[ 📱 All apps ]`, and `[ ⚙️ System apps ]`.
+  - System component warning confirmation modal before putting critical Android services (dialer, telecom, settings, system UI, play services) into timeout/block.
+  - Redesigned action buttons (`ℹ️`, `⏳`, `🚫 Block`, `✓ Allow`).
+- **Settings Screen Lock Toggle Restoration**: Restored inline toggle for "Require password on app startup" under `🔒 Security & Preferences`.
+- **GUI Harmonization & Centered Back Navigation**:
+  - Perfectly centered `←` back navigation button with 42×42dp touch targets matching the hamburger menu.
+  - Unified list item heights, paddings (`8dp, 6dp`), and action button heights (`36dp`) across device lists, diagnostics, command history, and logs.
+
+## Done in v1.0.9
+
+- **Child Launcher Default Home Screen**: Set Parental-Link launcher as primary default home experience.
+- **2D Drag-and-Drop Grid Repositioning**: Intuitive real-time drag-and-drop icon placement on desktop grid with persistent slot coordinates and collision swaps.
+- **Bottom Default Apps Dock**: Pinned dock for essential child applications.
+- **Official Brand App Icon**: Adaptive round and squircle vector launcher drawables with high-resolution assets.
+
+## Done in v1.0.8
+
+- **Device Hub & Multi-Device Real-Time Sync**: Multi-device cards with live battery, charging state, active app minutes, Wi-Fi signal, and pending unlock actions.
+- **Per-Device Isolated Chat**: Dedicated per-child chat streams and separate unread counters.
+- **Background Version Check & Direct Auto-Reconnect**: Automatic heartbeat discovery and telemetry sync on app resume.
+- **Menu Hierarchy Refinement**: Consolidated settings, streamlined popup menus to follow dark/light themes.
 
 ## Done in v1.0.7
 

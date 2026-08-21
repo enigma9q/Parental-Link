@@ -27,17 +27,23 @@ public class BlockAccessibilityService extends AccessibilityService{
         if(e.getPackageName()==null)return;
         String pkg=e.getPackageName().toString();
         if(pkg.equals(getPackageName()))return;
+        boolean isHomeOrSystem=isSystemUiOrInput(pkg)||launcherPackages().contains(pkg);
         long now=System.currentTimeMillis();
         long lockUntil=getSharedPreferences("rules",0).getLong("lock_until",0);
         if(lockUntil>now){
-            rememberReturnPackage(pkg);
-            performGlobalAction(GLOBAL_ACTION_HOME);
+            if(!isHomeOrSystem){
+                rememberReturnPackage(pkg);
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
             showLimitationScreen(lockUntil);
             return;
         }
         long until=getSharedPreferences("rules",0).getLong("blocked_until_"+pkg,0);
         if(until>now){
-            performGlobalAction(GLOBAL_ACTION_HOME);
+            if(!isHomeOrSystem){
+                rememberReturnPackage(pkg);
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
             showBlockedAppScreen(pkg,until);
         }
         enforceVisibleBlockedApps();
@@ -45,7 +51,6 @@ public class BlockAccessibilityService extends AccessibilityService{
     void enforceTimeout(){
         long until=getSharedPreferences("rules",0).getLong("lock_until",0);
         if(until>System.currentTimeMillis()){
-            collapsePopupsAndSplitScreen();
             showLimitationScreen(until);
         }
     }
@@ -60,7 +65,7 @@ public class BlockAccessibilityService extends AccessibilityService{
                 for(AccessibilityWindowInfo w:windows){
                     if(w==null)continue;
                     String pkg=packageFromNode(w.getRoot());
-                    if(pkg.length()>0&&!pkg.equals(getPackageName())&&!isSystemUiOrInput(pkg)){
+                    if(pkg.length()>0&&!pkg.equals(getPackageName())&&!isSystemUiOrInput(pkg)&&!launcherPackages().contains(pkg)){
                         collapsePopupsAndSplitScreen();
                         showLimitationScreen(lockUntil);
                         return;
@@ -72,7 +77,7 @@ public class BlockAccessibilityService extends AccessibilityService{
                 if(w==null)continue;
                 AccessibilityNodeInfo root=w.getRoot();
                 String pkg=packageFromNode(root);
-                if(pkg.length()>0&&!pkg.equals(getPackageName())){
+                if(pkg.length()>0&&!pkg.equals(getPackageName())&&!isSystemUiOrInput(pkg)&&!launcherPackages().contains(pkg)){
                     long until=getSharedPreferences("rules",0).getLong("blocked_until_"+pkg,0);
                     if(until>now){
                         performGlobalAction(GLOBAL_ACTION_HOME);
@@ -86,7 +91,7 @@ public class BlockAccessibilityService extends AccessibilityService{
     boolean isSystemUiOrInput(String pkg){
         if(pkg==null)return true;
         String p=pkg.toLowerCase(Locale.US);
-        return p.contains("systemui")||p.contains("inputmethod")||p.contains("keyboard")||p.contains("nexuslauncher")||p.contains("launcher");
+        return p.contains("systemui")||p.contains("inputmethod")||p.contains("keyboard")||p.contains("nexuslauncher")||p.contains("launcher")||p.contains("android.launcher")||p.contains("home");
     }
     void collapsePopupsAndSplitScreen(){
         try{

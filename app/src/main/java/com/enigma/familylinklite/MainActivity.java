@@ -26,6 +26,7 @@ import com.enigma.familylinklite.protocol.CommandPacket;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.enigma.familylinklite.services.ChildServerService;
 import com.enigma.familylinklite.services.ParentMonitorService;
+import com.enigma.familylinklite.storage.AppIconCache;
 import com.enigma.familylinklite.storage.AppLog;
 import com.enigma.familylinklite.storage.BlockedAppEntry;
 import com.enigma.familylinklite.storage.ChatStore;
@@ -1554,32 +1555,39 @@ public class MainActivity extends Activity {
         base("Menu");
         currentScreen="menu";
 
-        // Group 1: Devices, Profiles & Unlock Codes
+        // Group 1: Devices, Profiles & Quick Messages
         LinearLayout g1=menuCard();
-        g1.addView(menuRowItem("ic_menu_device",Color.rgb(59,130,246),"Manage devices","Supervise and pair child devices",null,v->showDevicesScreen()));
+        g1.addView(menuRowItem("ic_menu_device",Color.rgb(59,130,246),"Devices","Manage child devices",null,v->showDevicesScreen()));
         g1.addView(menuDivider());
         g1.addView(menuRowItem("ic_menu_profile",Color.rgb(59,130,246),"Profiles","Manage rules and schedules",null,v->showProfilesScreen()));
         g1.addView(menuDivider());
-        g1.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Unlock codes","Generate and manage unlock codes",null,v->showUnlockCodesScreen()));
+        g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Quick messages","Send predefined messages",null,v->showQuickChatScreen()));
         root.addView(g1);
 
-        // Group 2: Settings & Version/Updates
+        // Group 2: Command History, Logs & Troubleshooting
         LinearLayout g2=menuCard();
-        g2.addView(menuRowItem("ic_menu_settings",Color.rgb(59,130,246),"Settings","Theme, quick actions, language & security",null,v->showAppSettingsScreen()));
+        g2.addView(menuRowItem("ic_menu_history",Color.rgb(168,85,247),"Command history","View sent commands",null,v->showCommandHistoryScreen()));
         g2.addView(menuDivider());
-        g2.addView(menuRowItem("ic_proto_edit",Color.rgb(6,182,212),"Version & updates","Check app version and updates",null,v->showVersionAndUpdatesDialog()));
+        g2.addView(menuRowItem("ic_menu_logs",Color.rgb(34,197,94),"Logs","Activity and system logs",null,v->showLogsScreen()));
+        g2.addView(menuDivider());
+        g2.addView(menuRowItem("ic_menu_tools",Color.rgb(245,158,11),"Troubleshooting","Fix issues and get help",null,v->showTroubleshootingScreen()));
         root.addView(g2);
 
-        // Group 3: Command History, Logs, Troubleshooting & Service
+        // Group 3: Unlock codes, Interface Settings, Settings & Version
         LinearLayout g3=menuCard();
-        g3.addView(menuRowItem("ic_proto_hourglass",Color.rgb(168,85,247),"Command history","View sent commands",null,v->showCommandHistoryScreen()));
+        g3.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Unlock codes","Generate and manage codes",null,v->showUnlockCodesScreen()));
         g3.addView(menuDivider());
-        g3.addView(menuRowItem("ic_menu_logs",Color.rgb(34,197,94),"Logs","Activity and system logs",null,v->showLogsScreen()));
+        g3.addView(menuRowItem("ic_menu_interface",Color.rgb(59,130,246),"Interface settings","Choose custom dashboard actions",null,v->showCustomActionsDialog()));
         g3.addView(menuDivider());
-        g3.addView(menuRowItem("ic_proto_question",Color.rgb(245,158,11),"Troubleshooting","Diagnostics and device health",null,v->showTroubleshootingScreen()));
+        g3.addView(menuRowItem("ic_menu_settings",Color.rgb(59,130,246),"Settings","App and monitoring settings",null,v->showAppSettingsScreen()));
         g3.addView(menuDivider());
-        g3.addView(menuRowItem("ic_proto_power",UiFactory.red(),"Stop the service on this device","Stop monitoring this device",null,v->stopParentMonitorAndExit()));
+        g3.addView(menuRowItem("ic_proto_info",Color.rgb(59,130,246),"Version & updates","Check app version and updates",null,v->showVersionAndUpdatesDialog()));
         root.addView(g3);
+
+        // Group 4: Exit parent monitor
+        LinearLayout g4=menuCard();
+        g4.addView(menuRowItem("ic_menu_escape",UiFactory.red(),"Exit parent monitor","Stop monitoring this device",null,v->stopParentMonitorAndExit()));
+        root.addView(g4);
     }
 
     void showAppSettingsScreen(){
@@ -1662,7 +1670,7 @@ public class MainActivity extends Activity {
         secCard.addView(menuDivider());
         secCard.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Change master password","Update the supervisor master password",null,v->promptMasterPasswordChange()));
         secCard.addView(menuDivider());
-        secCard.addView(menuRowItem("ic_proto_edit",Color.rgb(59,130,246),"Application language",LanguageManager.label(LanguageManager.current(this)),null,v->showLanguageScreen(false)));
+        secCard.addView(menuRowItem("ic_menu_globe",Color.rgb(59,130,246),"Application language",LanguageManager.label(LanguageManager.current(this)),null,v->showLanguageScreen(false)));
         root.addView(secCard);
     }
 
@@ -1677,21 +1685,21 @@ public class MainActivity extends Activity {
         LinearLayout g1=menuCard();
         g1.addView(menuRowItem("ic_menu_dashboard",Color.rgb(59,130,246),"Home","Return to dashboard",null,v->showChild()));
         g1.addView(menuDivider());
-        g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Requests","View your requests",null,v->showChildAskParentScreen()));
+        g1.addView(menuRowItem("ic_menu_requests",Color.rgb(59,130,246),"Requests","View your requests",null,v->showChildAskParentScreen()));
         g1.addView(menuDivider());
         g1.addView(menuRowItem("ic_proto_chat",Color.rgb(59,130,246),"Quick messages","Send quick messages to parent",null,v->showChildAskParentScreen()));
         g1.addView(menuDivider());
         g1.addView(menuRowItem("ic_menu_key",Color.rgb(234,179,8),"Unlock code","Enter code from parent",null,v->showChildUnlockCodeDialog()));
         g1.addView(menuDivider());
-        g1.addView(menuRowItem("ic_menu_free",Color.rgb(59,130,246),"Permissions","Check what you can do",null,v->showChildSettingsGate()));
+        g1.addView(menuRowItem("ic_menu_permissions",Color.rgb(59,130,246),"Permissions","Check what you can do",null,v->showChildSettingsGate()));
         g1.addView(menuDivider());
         g1.addView(menuRowItem("ic_proto_wifi",Color.rgb(59,130,246),"Connection status","Check connection to parent",null,v->showChildConnectionStatusDialog()));
         g1.addView(menuDivider());
-        g1.addView(menuRowItem("ic_proto_edit",Color.rgb(59,130,246),"Language","Choose app language",null,v->showLanguageScreen(false)));
+        g1.addView(menuRowItem("ic_menu_globe",Color.rgb(59,130,246),"Language","Choose app language",null,v->showLanguageScreen(false)));
         g1.addView(menuDivider());
         g1.addView(menuRowItem("ic_proto_question",Color.rgb(59,130,246),"Troubleshooting","Fix issues and get help",null,v->showTroubleshootingScreen()));
         g1.addView(menuDivider());
-        g1.addView(menuRowItem("ic_proto_edit",Color.rgb(59,130,246),"About & version","App info and updates",null,v->showVersionAndUpdatesDialog()));
+        g1.addView(menuRowItem("ic_proto_info",Color.rgb(59,130,246),"About & version","App info and updates",null,v->showVersionAndUpdatesDialog()));
         root.addView(g1);
 
         // Section: Protection
@@ -1721,7 +1729,7 @@ public class MainActivity extends Activity {
 
         // Group 3: Need Help Alert
         LinearLayout g3=menuCard();
-        g3.addView(menuRowItem("ic_proto_ping",UiFactory.red(),"Need parent help?","Get help if something isn't working",null,v->showChildAskParentScreen()));
+        g3.addView(menuRowItem("ic_menu_headset",UiFactory.red(),"Need parent help?","Get help if something isn't working",null,v->showChildAskParentScreen()));
         root.addView(g3);
     }
 
@@ -2195,6 +2203,9 @@ public class MainActivity extends Activity {
                     j.put("icon",d.icon);
                     j.put("ip",d.ip);
                     j.put("token",token);
+                    if(d.parentKeyBase64!=null&&d.parentKeyBase64.length()>0){
+                        j.put("key",d.parentKeyBase64);
+                    }
                 }catch(Exception ignored){}
                 arr.put(j);
             }
@@ -2227,7 +2238,13 @@ public class MainActivity extends Activity {
                     d.icon=j.optString("icon","\uD83D\uDCFA");
                     d.ip=j.optString("ip","");
                     d.inviteToken=j.optString("token",token!=null?token:"");
-                    d.isWaitingHandshake=true;
+                    String k=j.optString("key","");
+                    if(k.length()>0){
+                        d.parentKeyBase64=k;
+                        d.isWaitingHandshake=false;
+                    }else{
+                        d.isWaitingHandshake=true;
+                    }
                     imported.add(d);
                 }
             }catch(Exception ignored){}
@@ -2503,7 +2520,7 @@ public class MainActivity extends Activity {
     }
 
     void showDeviceHubOptionsDialog(ChildDevice d){
-        String[] options={"\uD83D\uDCCA Open Dashboard","\uD83D\uDCAC Open Chat","\u270F\uFE0F Edit Device Name & Icon","\uD83D\uDDD1\uFE0F Remove Device"};
+        String[] options={"\uD83D\uDCCA Open Dashboard","\uD83D\uDCAC Open Chat","\u270F\uFE0F Edit Device Name & Icon","\uD83D\uDD11 Emergency Offline Unlock Code","\uD83D\uDDD1\uFE0F Remove Device"};
         new AlertDialog.Builder(this)
             .setTitle(deviceIconEmoji(d.icon)+" "+d.nickname)
             .setItems(options,(dialog,which)->{
@@ -2516,9 +2533,38 @@ public class MainActivity extends Activity {
                 }else if(which==2){
                     askDeviceDetails(false);
                 }else if(which==3){
+                    showEmergencyOfflineCodeDialog(d);
+                }else if(which==4){
                     confirmRemoveDeviceDirect(d.nickname);
                 }
             }).show();
+    }
+
+    void showEmergencyOfflineCodeDialog(ChildDevice d){
+        String pass=getSharedPreferences("p",0).getString("parentPassword",getSharedPreferences("p",0).getString("masterPassword",""));
+        String code=ChildServerService.calculateDailyOfflineChallenge(d!=null?d.id:"",pass);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiFactory.dp(this,18),UiFactory.dp(this,12),UiFactory.dp(this,18),UiFactory.dp(this,12));
+
+        TextView title=tv("Today's Offline Emergency Code for "+(d!=null?d.nickname:"Child")+":",14);
+        box.addView(title);
+
+        TextView codeTv=tv(code,34);
+        codeTv.setGravity(Gravity.CENTER);
+        codeTv.setTypeface(Typeface.DEFAULT_BOLD);
+        codeTv.setTextColor(UiFactory.blue());
+        codeTv.setPadding(0,UiFactory.dp(this,14),0,UiFactory.dp(this,14));
+        box.addView(codeTv);
+
+        TextView desc=UiFactory.mutedText(this,"If this tablet has no Wi-Fi or cannot reach your phone, enter this 6-digit code on the tablet's Parent Unlock prompt to immediately end timeouts and unlock.",13);
+        box.addView(desc);
+
+        new AlertDialog.Builder(this)
+            .setTitle("\uD83D\uDD11 Emergency Offline Code")
+            .setView(box)
+            .setPositiveButton("OK",null)
+            .show();
     }
 
     void showDevicesScreen(){
@@ -4181,6 +4227,35 @@ public class MainActivity extends Activity {
         getSharedPreferences("p",0).edit().putString("cachedBlockedApps",sb.toString().trim()).apply();
     }
 
+    void bindAppIcon(ImageView iv, String pkg){
+        if(iv==null||pkg==null||pkg.length()==0)return;
+        iv.setTag(pkg);
+        Bitmap bmp=AppIconCache.get(this,pkg);
+        if(bmp!=null){
+            iv.setImageBitmap(bmp);
+            iv.setVisibility(View.VISIBLE);
+            return;
+        }
+        iv.setImageResource(R.drawable.ic_notification_link);
+        iv.setVisibility(View.VISIBLE);
+        if(childIp!=null&&childIp.length()>0){
+            cmdWithCallback("app_icon",pkg,resp->{
+                if(resp!=null&&resp.startsWith("ICON:")){
+                    Bitmap loaded=AppIconCache.put(MainActivity.this,pkg,resp.substring(5));
+                    if(loaded!=null){
+                        runOnUiThread(()->{
+                            try{
+                                if(iv.getTag()!=null&&iv.getTag().equals(pkg)){
+                                    iv.setImageBitmap(loaded);
+                                }
+                            }catch(Exception ignored){}
+                        });
+                    }
+                }
+            },err->{});
+        }
+    }
+
     void renderRestrictedAppsList(TextView label,LinearLayout list,ArrayList<BlockedAppEntry> apps){
         list.removeAllViews();
         if(label!=null)label.setText("Restricted apps ("+apps.size()+")");
@@ -4196,6 +4271,12 @@ public class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,6),UiFactory.dp(this,8),UiFactory.dp(this,6));
+
+            ImageView icon=new ImageView(this);
+            LinearLayout.LayoutParams icLp=new LinearLayout.LayoutParams(UiFactory.dp(this,32),UiFactory.dp(this,32));
+            icLp.setMargins(0,0,UiFactory.dp(this,10),0);
+            row.addView(icon,icLp);
+            bindAppIcon(icon,e.pkg);
 
             LinearLayout nameBox=new LinearLayout(this);
             nameBox.setOrientation(LinearLayout.VERTICAL);
@@ -4248,6 +4329,12 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(UiFactory.dp(this,8),UiFactory.dp(this,6),UiFactory.dp(this,8),UiFactory.dp(this,6));
 
+            ImageView icon=new ImageView(this);
+            LinearLayout.LayoutParams icLp=new LinearLayout.LayoutParams(UiFactory.dp(this,32),UiFactory.dp(this,32));
+            icLp.setMargins(0,0,UiFactory.dp(this,10),0);
+            row.addView(icon,icLp);
+            bindAppIcon(icon,e.pkg);
+
             LinearLayout nameBox=new LinearLayout(this);
             nameBox.setOrientation(LinearLayout.VERTICAL);
             TextView name=tv(e.displayName()+(e.isSystem?"  [System]":""),14);
@@ -4295,6 +4382,13 @@ public class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(UiFactory.dp(this,18),UiFactory.dp(this,12),UiFactory.dp(this,18),UiFactory.dp(this,12));
+
+        ImageView icon=new ImageView(this);
+        LinearLayout.LayoutParams icLp=new LinearLayout.LayoutParams(UiFactory.dp(this,48),UiFactory.dp(this,48));
+        icLp.gravity=Gravity.CENTER_HORIZONTAL;
+        icLp.setMargins(0,0,0,UiFactory.dp(this,10));
+        box.addView(icon,icLp);
+        bindAppIcon(icon,app.pkg);
 
         TextView pkg=UiFactory.mutedText(this,"Package: "+app.pkg,13);
         pkg.setPadding(0,0,0,UiFactory.dp(this,6));
