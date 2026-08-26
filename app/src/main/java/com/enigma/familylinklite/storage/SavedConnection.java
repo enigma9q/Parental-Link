@@ -89,5 +89,33 @@ public final class SavedConnection {
                 .putBoolean("childDeviceRemoved", true)
                 .apply();
     }
+
+    public String registeredSecondParentFingerprint() {
+        return prefs.getString("registeredSecondParentFingerprint", "");
+    }
+
+    public String registeredSecondParentName() {
+        return prefs.getString("registeredSecondParentName", "2nd Parent");
+    }
+
+    public boolean hasRegisteredSecondParent() {
+        return registeredSecondParentFingerprint().length() > 0;
+    }
+
+    public void saveRegisteredSecondParent(String fingerprint, String name) {
+        prefs.edit()
+                .putString("registeredSecondParentFingerprint", fingerprint != null ? fingerprint : "")
+                .putString("registeredSecondParentName", name != null && name.length() > 0 ? name : "2nd Parent")
+                .putLong("secondParentRegisteredAt", System.currentTimeMillis())
+                .apply();
+    }
+
+    public void clearRegisteredSecondParent() {
+        prefs.edit()
+                .remove("registeredSecondParentFingerprint")
+                .remove("registeredSecondParentName")
+                .remove("secondParentRegisteredAt")
+                .apply();
+    }
 }
 

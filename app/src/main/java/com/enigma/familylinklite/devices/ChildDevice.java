@@ -25,6 +25,11 @@ public class ChildDevice {
     public String remoteVersion;
     public boolean isWaitingHandshake;
     public String inviteToken;
+    public String secondParentFingerprint;
+    public String secondParentName;
+    public long secondParentLastSeen;
+    public boolean hasRogueParentDetected;
+    public String rogueParentFingerprint;
 
     public boolean isWaitingFirstConnect() {
         return isWaitingHandshake || parentKeyBase64 == null || parentKeyBase64.trim().length() == 0;
@@ -39,6 +44,11 @@ public class ChildDevice {
         this.battery = -1;
         this.wifiBars = -1;
         this.currentApp = "";
+        this.secondParentFingerprint = "";
+        this.secondParentName = "";
+        this.secondParentLastSeen = 0;
+        this.hasRogueParentDetected = false;
+        this.rogueParentFingerprint = "";
     }
 
     public JSONObject toJson() {
@@ -66,6 +76,11 @@ public class ChildDevice {
             j.put("remoteVersion", remoteVersion != null ? remoteVersion : "");
             j.put("isWaitingHandshake", isWaitingHandshake);
             j.put("inviteToken", inviteToken != null ? inviteToken : "");
+            j.put("secondParentFingerprint", secondParentFingerprint != null ? secondParentFingerprint : "");
+            j.put("secondParentName", secondParentName != null ? secondParentName : "");
+            j.put("secondParentLastSeen", secondParentLastSeen);
+            j.put("hasRogueParentDetected", hasRogueParentDetected);
+            j.put("rogueParentFingerprint", rogueParentFingerprint != null ? rogueParentFingerprint : "");
         } catch (Exception ignored) {}
         return j;
     }
@@ -95,6 +110,11 @@ public class ChildDevice {
         d.remoteVersion = j.optString("remoteVersion", "");
         d.isWaitingHandshake = j.optBoolean("isWaitingHandshake", false);
         d.inviteToken = j.optString("inviteToken", "");
+        d.secondParentFingerprint = j.optString("secondParentFingerprint", "");
+        d.secondParentName = j.optString("secondParentName", "");
+        d.secondParentLastSeen = j.optLong("secondParentLastSeen", 0);
+        d.hasRogueParentDetected = j.optBoolean("hasRogueParentDetected", false);
+        d.rogueParentFingerprint = j.optString("rogueParentFingerprint", "");
         return d;
     }
 }

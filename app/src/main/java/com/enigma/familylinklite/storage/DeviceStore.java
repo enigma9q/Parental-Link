@@ -88,6 +88,14 @@ public final class DeviceStore {
         return first;
     }
 
+    public static synchronized ChildDevice getDeviceById(Context context, String id) {
+        if (id == null || id.length() == 0) return null;
+        for (ChildDevice d : getAllDevices(context)) {
+            if (id.equals(d.id)) return d;
+        }
+        return null;
+    }
+
     public static synchronized void setActiveDeviceId(Context context, String id) {
         SharedPreferences p = context.getSharedPreferences(AppConfig.PREFS, 0);
         p.edit().putString(PREF_ACTIVE_DEVICE_ID, id).apply();
@@ -277,6 +285,23 @@ public final class DeviceStore {
                         d.lastUnlockRequestReason = clean.substring(18).trim();
                     } else if (clean.startsWith("ASK_PARENT_AT:")) {
                         try { d.lastUnlockRequestAt = Long.parseLong(clean.substring(14).trim()); } catch (Exception ignored) {}
+                    } else if (clean.startsWith("SECOND_PARENT_FINGERPRINT:")) {
+                        d.secondParentFingerprint = clean.substring(26).trim();
+                        SharedPreferences p = context.getSharedPreferences(AppConfig.PREFS, 0);
+                        String registeredFp = p.getString("registeredSecondParentFingerprint", "");
+                        if (d.secondParentFingerprint.length() > 0) {
+                            if (registeredFp.length() > 0 && registeredFp.equals(d.secondParentFingerprint)) {
+                                d.hasRogueParentDetected = false;
+                                d.rogueParentFingerprint = "";
+                            } else {
+                                d.hasRogueParentDetected = true;
+                                d.rogueParentFingerprint = d.secondParentFingerprint;
+                            }
+                        }
+                    } else if (clean.startsWith("SECOND_PARENT_NAME:")) {
+                        d.secondParentName = clean.substring(19).trim();
+                    } else if (clean.startsWith("SECOND_PARENT_SEEN:")) {
+                        try { d.secondParentLastSeen = Long.parseLong(clean.substring(19).trim()); } catch (Exception ignored) {}
                     }
                 }
                 d.lastStatusMs = System.currentTimeMillis();

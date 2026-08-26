@@ -425,7 +425,9 @@ public class MainActivity extends Activity {
     long heartbeatDelayMs(){if(quickChatDeliveryActive())return 3000L;if(getSharedPreferences("p",0).getBoolean("childUnlockRequestPending",false))return 5000L;if(heartbeatFailCount<=2)return 60000L;if(heartbeatFailCount==3)return 5L*60000L;if(heartbeatFailCount==4)return 15L*60000L;return 30L*60000L;}
     boolean quickChatDeliveryActive(){long until=getSharedPreferences("p",0).getLong("quickChatFastPollUntil",0);return until>System.currentTimeMillis();}
     void prototypeHeartbeat(){loadLatestSavedChild();if(childIp==null||childIp.length()==0){searchForChildOnNetwork("No saved child IP",false);return;}cmdWithCallback("hello","",resp->{clearConnectionSearch();heartbeatFailCount=0;heartbeatFailStart=0;heartbeatLastLogAt=0;updateStatusFromHello(resp);refreshQuickMessageStatusQuiet();},err->{searchForChildOnNetwork("Heartbeat could not reach child",false);long now=System.currentTimeMillis();heartbeatFailCount++;if(heartbeatFailStart==0)heartbeatFailStart=now;long delay=heartbeatDelayMs();if(heartbeatFailCount<=2||now-heartbeatLastLogAt>=delay){heartbeatLastLogAt=now;java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.US);addLog("Connection","Error","Heartbeat failed","Failed from "+fmt.format(new java.util.Date(heartbeatFailStart))+" to "+fmt.format(new java.util.Date(now))+": "+err);}});}
-    void updateStatusFromHello(String resp){try{SharedPreferences.Editor ed=getSharedPreferences("p",0).edit();for(String line:(resp==null?"":resp).split("\\n")){if(line.startsWith("VERSION:"))ed.putString("remoteVersion",line.substring(8).trim());else if(line.startsWith("PROTOCOL:"))ed.putString("remoteProtocol",line.substring(9).trim());else if(line.startsWith("CAPABILITIES:"))ed.putString("remoteCapabilities",line.substring(13).trim());else if(line.startsWith("PERMISSIONS:"))ed.putString("remotePermissions",line.substring(12).trim());else if(line.startsWith("DND:"))ed.putString("remoteDnd",line.substring(4).trim());else if(line.startsWith("CHILD_ICON:"))ed.putString("childIcon",normalDeviceIcon(line.substring(11).trim()));else if(line.startsWith("BATTERY:")){try{ed.putInt("remoteBattery",Integer.parseInt(line.substring(8).trim()));}catch(Exception ignored){}}else if(line.startsWith("CHARGING:"))ed.putBoolean("remoteCharging",Boolean.parseBoolean(line.substring(9).trim()));else if(line.startsWith("WIFI_BARS:")){try{ed.putInt("remoteWifiBars",Integer.parseInt(line.substring(10).trim()));}catch(Exception ignored){}}else if(line.startsWith("CURRENT_APP:")){String app=line.substring(12).trim();ed.putString("lastCurrentApp",app).putString("lastCurrentPackage",currentAppPackage(app));}else if(line.startsWith("ASK_PARENT_REQUESTED:"))ed.putBoolean("childUnlockRequestPending",Boolean.parseBoolean(line.substring(21).trim()));else if(line.startsWith("ASK_PARENT_REASON:"))ed.putString("childUnlockRequestReason",line.substring(18).trim());else if(line.startsWith("ASK_PARENT_AT:")){try{ed.putLong("childUnlockRequestAt",Long.parseLong(line.substring(14).trim()));}catch(Exception ignored){}}}applyRemoteLockState(resp,ed);liveStatusThisRun=true;ed.putLong("lastStatusMs",System.currentTimeMillis()).putBoolean("pairingMismatch",false).remove("pairingMismatchMessage").apply();if("dashboard".equals(currentScreen))runOnUiThread(()->showJavaDashboardPrototype());}catch(Exception e){addLog("Connection","Error","Heartbeat parse failed",e.getMessage());}}
+    void updateStatusFromHello(String resp){try{SharedPreferences.Editor ed=getSharedPreferences("p",0).edit();String reportedP2Fp="";for(String line:(resp==null?"":resp).split("\\n")){if(line.startsWith("VERSION:"))ed.putString("remoteVersion",line.substring(8).trim());else if(line.startsWith("PROTOCOL:"))ed.putString("remoteProtocol",line.substring(9).trim());else if(line.startsWith("CAPABILITIES:"))ed.putString("remoteCapabilities",line.substring(13).trim());else if(line.startsWith("PERMISSIONS:"))ed.putString("remotePermissions",line.substring(12).trim());else if(line.startsWith("DND:"))ed.putString("remoteDnd",line.substring(4).trim());else if(line.startsWith("CHILD_ICON:"))ed.putString("childIcon",normalDeviceIcon(line.substring(11).trim()));else if(line.startsWith("BATTERY:")){try{ed.putInt("remoteBattery",Integer.parseInt(line.substring(8).trim()));}catch(Exception ignored){}}else if(line.startsWith("CHARGING:"))ed.putBoolean("remoteCharging",Boolean.parseBoolean(line.substring(9).trim()));else if(line.startsWith("WIFI_BARS:")){try{ed.putInt("remoteWifiBars",Integer.parseInt(line.substring(10).trim()));}catch(Exception ignored){}}else if(line.startsWith("CURRENT_APP:")){String app=line.substring(12).trim();ed.putString("lastCurrentApp",app).putString("lastCurrentPackage",currentAppPackage(app));}else if(line.startsWith("ASK_PARENT_REQUESTED:"))ed.putBoolean("childUnlockRequestPending",Boolean.parseBoolean(line.substring(21).trim()));else if(line.startsWith("ASK_PARENT_REASON:"))ed.putString("childUnlockRequestReason",line.substring(18).trim());else if(line.startsWith("ASK_PARENT_AT:")){try{ed.putLong("childUnlockRequestAt",Long.parseLong(line.substring(14).trim()));}catch(Exception ignored){}}else if(line.startsWith("SECOND_PARENT_FINGERPRINT:")){reportedP2Fp=line.substring(26).trim();}}applyRemoteLockState(resp,ed);liveStatusThisRun=true;ed.putLong("lastStatusMs",System.currentTimeMillis()).putBoolean("pairingMismatch",false).remove("pairingMismatchMessage").apply();if(reportedP2Fp.length()>0){String regFp=getSharedPreferences("p",0).getString("registeredSecondParentFingerprint","");ChildDevice act=DeviceStore.getActiveDevice(this);if(act!=null){act.secondParentFingerprint=reportedP2Fp;if(regFp.length()>0&&regFp.equals(reportedP2Fp)){act.hasRogueParentDetected=false;act.rogueParentFingerprint="";}else{act.hasRogueParentDetected=true;act.rogueParentFingerprint=reportedP2Fp;showRogueParentNotification(act.nickname,reportedP2Fp);}DeviceStore.saveOrUpdateDevice(this,act);}}if("dashboard".equals(currentScreen))runOnUiThread(()->showJavaDashboardPrototype());}catch(Exception e){addLog("Connection","Error","Heartbeat parse failed",e.getMessage());}}
+    void showRogueParentNotification(String deviceName,String fingerprint){try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);String ch="security_alerts_v1";if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(ch,"Parental-Link Security Alerts",NotificationManager.IMPORTANCE_HIGH);c.setDescription("Unauthorized parent access alerts");c.enableVibration(true);nm.createNotificationChannel(c);}Intent open=new Intent(this,MainActivity.class);open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);PendingIntent pi=PendingIntent.getActivity(this,901,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,ch):new Notification.Builder(this);b.setContentTitle("🚨 Unauthorized Parent Detected").setContentText("Unknown parent device sent commands to "+deviceName+". Tap to re-instate.").setStyle(new Notification.BigTextStyle().bigText("An unknown parent device (fingerprint: "+fingerprint+") sent commands to '"+deviceName+"'. Re-instate this device by removing and re-pairing to generate fresh security keys.")).setSmallIcon(R.drawable.ic_notification_link).setContentIntent(pi).setOngoing(true).setPriority(Notification.PRIORITY_MAX);nm.notify(901,b.build());}catch(Exception ignored){}}
+    void clearRogueAlertsIfNoneRemaining(){try{boolean any=false;for(ChildDevice d:DeviceStore.getAllDevices(this)){if(d!=null&&d.hasRogueParentDetected){any=true;break;}}if(!any){NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);nm.cancel(901);}}catch(Exception ignored){}}
     void prototypeAllowRequest(){cmdWithCallback("enable_use","prototype_request",resp->{clearUnlockRequestLocal();setLocalLockState(false);setLocalTimeoutState(false);toast("Device enabled");showJavaDashboardPrototype();},err->{toast("Enable failed");out(err);});}
     void prototypeSnoozeRequest(){cmdWithCallback("snooze_ask_parent","15",resp->{clearUnlockRequestLocal();toast("Snoozed");showJavaDashboardPrototype();},err->{toast("Snooze failed");out(err);});}
     void ignoreSecurityAttention(){getSharedPreferences("p",0).edit().putLong("securityAttentionIgnoredUntil",System.currentTimeMillis()+7L*24L*60L*60L*1000L).apply();toast("Security attention hidden for 1 week");showJavaDashboardPrototype();}
@@ -2187,8 +2189,12 @@ public class MainActivity extends Activity {
         String p1Name=p.getString("parentName","Parent Control");
         String p1Ip=getIp();
         String token=UUID.randomUUID().toString().substring(0,8);
+        String p2Fp="p2-"+UUID.randomUUID().toString().substring(0,12);
+        String masterPass=p.getString("parentPassword",p.getString("masterPassword",""));
         p.edit().putString("secondParentPendingToken",token)
                 .putString("secondParentPendingId","")
+                .putString("registeredSecondParentFingerprint",p2Fp)
+                .putString("registeredSecondParentName","2nd Parent")
                 .putBoolean("secondParentSetupPending",true)
                 .putLong("secondParentSetupAt",System.currentTimeMillis())
                 .apply();
@@ -2210,7 +2216,7 @@ public class MainActivity extends Activity {
                 arr.put(j);
             }
         }
-        return "family-link://add-parent?p1Id="+Uri.encode(p1Id)+"&p1Name="+Uri.encode(p1Name)+"&p1Ip="+Uri.encode(p1Ip)+"&token="+Uri.encode(token)+"&devices="+Uri.encode(arr.toString())+"&created="+System.currentTimeMillis();
+        return "family-link://add-parent?p1Id="+Uri.encode(p1Id)+"&p1Name="+Uri.encode(p1Name)+"&p1Ip="+Uri.encode(p1Ip)+"&p2Fp="+Uri.encode(p2Fp)+"&masterPass="+Uri.encode(masterPass)+"&token="+Uri.encode(token)+"&devices="+Uri.encode(arr.toString())+"&created="+System.currentTimeMillis();
     }
     void handleAddParentInvite(Uri u){
         String fromName=u.getQueryParameter("p1Name");
@@ -2218,14 +2224,22 @@ public class MainActivity extends Activity {
         String fromId=u.getQueryParameter("p1Id");
         if(fromId==null)fromId=u.getQueryParameter("fromId");
         String token=u.getQueryParameter("token");
+        String p2Fp=u.getQueryParameter("p2Fp");
+        String masterPass=u.getQueryParameter("masterPass");
         String rawDevices=u.getQueryParameter("devices");
         SharedPreferences p=getSharedPreferences("p",0);
-        p.edit().putString("invitingParentName",fromName==null?"Parent 1":fromName)
+        String assignedFp=(p2Fp!=null&&p2Fp.length()>0)?p2Fp:("p2-"+UUID.randomUUID().toString().substring(0,12));
+        SharedPreferences.Editor pe=p.edit().putString("invitingParentName",fromName==null?"Parent 1":fromName)
                 .putString("invitingParentId",fromId==null?"":fromId)
                 .putString("importedInviteToken",token==null?"":token)
-                .putBoolean("secondParentInviteImported",true)
+                .putString("localDeviceId",assignedFp)
+                .putString("parentRole","second_parent")
                 .putString("role","parent")
-                .apply();
+                .putBoolean("secondParentInviteImported",true);
+        if(masterPass!=null&&masterPass.length()>0){
+            pe.putString("parentPassword",masterPass).putString("masterPassword",masterPass).putBoolean("masterPasswordSet",true);
+        }
+        pe.apply();
         List<ChildDevice> imported=new ArrayList<>();
         if(rawDevices!=null&&rawDevices.length()>0){
             try{
@@ -2262,6 +2276,42 @@ public class MainActivity extends Activity {
         currentScreen="home";
         List<ChildDevice> devices=DeviceStore.getAllDevices(this);
 
+        ChildDevice rogueDev=null;
+        for(ChildDevice d:devices){
+            if(d!=null&&d.hasRogueParentDetected){
+                rogueDev=d;
+                break;
+            }
+        }
+        if(rogueDev!=null){
+            LinearLayout rogueCard=new LinearLayout(this);
+            rogueCard.setOrientation(LinearLayout.VERTICAL);
+            rogueCard.setPadding(UiFactory.dp(this,14),UiFactory.dp(this,12),UiFactory.dp(this,14),UiFactory.dp(this,12));
+            rogueCard.setBackground(UiFactory.actionShape(this,Color.argb(45,239,68,68),14,Color.rgb(239,68,68)));
+            LinearLayout.LayoutParams rclp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            rclp.setMargins(0,0,0,UiFactory.dp(this,12));
+            rogueCard.setLayoutParams(rclp);
+
+            TextView rTitle=tv("🚨 Security Alert: Unauthorized Parent Detected",15);
+            rTitle.setTextColor(Color.rgb(220,38,38));
+            rTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            rogueCard.addView(rTitle);
+
+            String desc="Device '"+rogueDev.nickname+"' reported commands executed by an unregistered parent fingerprint: "+rogueDev.rogueParentFingerprint+".\n\nTo secure your family network, this child device must be re-instated (removed and re-paired) to issue fresh security keys.";
+            TextView rDesc=UiFactory.mutedText(this,desc,13);
+            rDesc.setTextColor(UiFactory.textColor(this));
+            rDesc.setPadding(0,UiFactory.dp(this,4),0,UiFactory.dp(this,8));
+            rogueCard.addView(rDesc);
+
+            Button removeFix=UiFactory.primaryButton(this,"🗑️ Re-instate Device (Remove & Re-pair)");
+            removeFix.setBackground(UiFactory.actionShape(this,Color.rgb(220,38,38),10,Color.rgb(220,38,38)));
+            final ChildDevice targetRogue=rogueDev;
+            removeFix.setOnClickListener(v->confirmRemoveDeviceDirect(targetRogue.nickname));
+            rogueCard.addView(removeFix);
+
+            root.addView(rogueCard);
+        }
+
         LinearLayout topBar=new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2277,6 +2327,9 @@ public class MainActivity extends Activity {
         syncBtn.setOnClickListener(v->{
             toast("Syncing all devices...");
             syncAllDevicesAsync();
+            handler.postDelayed(()->{
+                if("home".equals(currentScreen)) showHomeScreen();
+            },1200);
         });
         topBar.addView(syncBtn,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,UiFactory.dp(this,36)));
 
@@ -2318,22 +2371,28 @@ public class MainActivity extends Activity {
         for(ChildDevice d:devices){
             root.addView(buildDeviceHubCard(d));
         }
-
-        syncAllDevicesAsync();
     }
 
+    long lastHomeSyncMs=0;
     void syncAllDevicesAsync(){
+        long now=System.currentTimeMillis();
+        if(now-lastHomeSyncMs<8000L)return;
+        lastHomeSyncMs=now;
         startDiscoveryListener();
         requestChildDiscovery();
         List<ChildDevice> list=DeviceStore.getAllDevices(this);
         for(ChildDevice d:list){
-            if(d!=null&&d.ip!=null&&d.ip.length()>0&&key!=null){
-                new CommandClient(this).send(d.ip,key,"usage","today",resp->{
-                    runOnUiThread(()->{
+            if(d!=null&&d.ip!=null&&d.ip.length()>0&&d.parentKeyBase64!=null&&d.parentKeyBase64.length()>0){
+                try{
+                    byte[] devKey=Base64.getDecoder().decode(d.parentKeyBase64);
+                    new CommandClient(this).send(d.ip,devKey,"usage","today",resp->{
                         DeviceStore.updateFromUsageResponse(this,d.id,resp);
-                        if("home".equals(currentScreen)) showHomeScreen();
-                    });
-                },err->{});
+                        ChildDevice updated=DeviceStore.getDeviceById(this,d.id);
+                        if(updated!=null&&updated.hasRogueParentDetected){
+                            runOnUiThread(()->showRogueParentNotification(updated.nickname,updated.rogueParentFingerprint));
+                        }
+                    },err->{});
+                }catch(Exception ignored){}
             }
         }
     }
@@ -3184,6 +3243,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Remove",(d,w)->{
                 new SavedConnection(this).forgetChild();
+                clearRogueAlertsIfNoneRemaining();
                 toast(childName+" removed");
                 int count = DeviceStore.count(this);
                 if(count > 1){
@@ -3198,6 +3258,26 @@ public class MainActivity extends Activity {
     }
     void promptMasterPasswordChange(){
         SharedPreferences p=getSharedPreferences("p",0);
+        SavedConnection sc=new SavedConnection(this);
+        if(sc.hasRegisteredSecondParent()){
+            List<ChildDevice> devices=DeviceStore.getAllDevices(this);
+            boolean anyOffline=false;
+            long now=System.currentTimeMillis();
+            for(ChildDevice d:devices){
+                if(d!=null&&(d.lastStatusMs==0||now-d.lastStatusMs>10*60*1000L)){
+                    anyOffline=true;
+                    break;
+                }
+            }
+            if(anyOffline){
+                new AlertDialog.Builder(this)
+                    .setTitle("⚠️ All Devices Must Be Online")
+                    .setMessage("Because a 2nd parent is registered, changing the master password requires all supervised child devices to be online to synchronize credentials simultaneously.\n\nPlease ensure all child devices are connected to Wi-Fi before changing the password.")
+                    .setPositiveButton("OK",null)
+                    .show();
+                return;
+            }
+        }
         String current=p.getString("parentPassword","");
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -3225,15 +3305,18 @@ public class MainActivity extends Activity {
                     return;
                 }
                 p.edit().putString("parentPassword",pass).putString("masterPassword",pass).putBoolean("masterPasswordSet",true).apply();
-                cmdWithCallback("set_parent_password",p.getString("parentName","Parent Control")+"|"+pass,resp->{
-                    toast("Master password changed");
-                    if("app_settings".equals(currentScreen)) showAppSettingsScreen();
-                    else askDeviceDetails(false);
-                },err->{
-                    toast("Saved locally. Child update failed.");
-                    if("app_settings".equals(currentScreen)) showAppSettingsScreen();
-                    else askDeviceDetails(false);
-                });
+                List<ChildDevice> devices=DeviceStore.getAllDevices(this);
+                for(ChildDevice dev:devices){
+                    if(dev!=null&&dev.ip!=null&&dev.ip.length()>0&&dev.parentKeyBase64!=null&&dev.parentKeyBase64.length()>0){
+                        try{
+                            byte[] devKey=Base64.getDecoder().decode(dev.parentKeyBase64);
+                            new CommandClient(this).send(dev.ip,devKey,"set_parent_password",p.getString("parentName","Parent Control")+"|"+pass,r->{},e->{});
+                        }catch(Exception ignored){}
+                    }
+                }
+                toast("Master password changed");
+                if("app_settings".equals(currentScreen)) showAppSettingsScreen();
+                else askDeviceDetails(false);
             }).show();
     }
 
