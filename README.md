@@ -4,30 +4,27 @@ Parental-Link is a local Wi-Fi Android supervision app for parent and child devi
 
 ## Current Version
 
-`1.0.7`
+`1.0.12`
 
-### What's New in v1.0.7:
-- **Child Launcher Desktop Defaults & Grid Reordering**:
-  - Default desktop apps on first run strictly limited to core essentials (Browser, Pictures/Gallery, Calls/Phone, Camera).
-  - Users can easily customize and reorder pinned apps on the desktop grid (`◀ Move left`, `▶ Move right`, `🔢 Change position in grid`, `⭐ Add/Remove dock`, `❌ Remove from desktop`).
-  - Desktop clock refined to a centered large time and clean date widget without status/avatar badges (drawer retains full device status widget).
-  - Bottom floating dock respects system window insets (never obstructed by on-screen OS navigation buttons) with theme-adaptive translucency.
-- **Chat System Overhaul & Deduplication**:
-  - Eliminated message duplication bug by unifying stored text payloads between child notifications, parent chat, and background status syncing.
-  - Added 3-dot options menu to chat header with `Delete recent message` and `Clear entire chat history`.
-  - Chat bubbles from the child now display the child's device icon and custom name instead of generic "Child".
-  - Delivery mode selector placed conveniently beside quick phrase chips with a local popup menu (`Banner 5m`, `Full Screen`, `Lock Device`).
-  - Persistent notification banner appears directly under the chat header with a red outline when an unlock request is pending (`Grant 15m` / `Dismiss`).
-  - Auto-scrolls to the bottom on open and upon receiving incoming messages.
-  - High-priority heads-up notifications fire reliably on the child device for full-screen chat alerts.
-- **Child Settings Redesign & Persistent Session Unlock**:
-  - Redesigned Child Settings into organized, modern cards (Connection & Status, Android Permissions, Controls & Management, Danger Zone).
-  - Unlocking Child Settings persists across sub-screens and menu clicks during the active settings session without repeatedly re-prompting for the master password.
-- **Edit Child Device Screen Instant Auto-Save & Direct Removal**:
-  - Instant auto-saving when editing device name or selecting an icon; removed redundant "Save" button.
-  - Replaced "Repair" button with a direct "Remove Device" action with a simple one-step confirmation modal.
-- **Timeout & App Lock Hourglass Screen**:
-  - App and device timeouts feature the hourglass icon (`⌛`) and live countdown timer for both global lock and individual app blocks.
+### What's New in v1.0.12:
+- **Redesigned 2nd Parent Trust & Fingerprint Security Verification**:
+  - Primary parent invite QR code bundles shared symmetric AES encryption keys for all child devices, the master password, and registers a unique 2nd parent cryptographic fingerprint.
+  - Child devices log interactions from non-primary parent senders and report `SECOND_PARENT_FINGERPRINT` in status heartbeats to the primary parent.
+  - If a child reports an unrecognized/unauthorized parent fingerprint, the app triggers a **persistent ongoing security notification** (`🚨 Unauthorized Parent Detected`) and a red alert banner in the Device Hub and Dashboard. The alert cannot be dismissed until the compromised child device is removed and re-added with fresh encryption keys.
+- **Master Password Synchronization Gate**:
+  - Enforced that the master password can only be modified when **all supervised child devices are online** if a 2nd parent is active, guaranteeing atomic credential rotation across all family devices.
+- **Home Screen Lag & Performance Optimization**:
+  - Eliminated the recursive sync re-render loop on the Device Hub screen.
+  - Implemented debounced background synchronization (minimum 8s interval) for smooth, lag-free UI navigation without network flooding.
+- **Blue Theme Icon & GUI Harmonization**:
+  - Unified all menu icons, back navigation buttons, and touch targets to match the refined blue theme design system.
+
+### What's New in v1.0.11:
+- **App Icons Transfer & Caching Layer**: Real-time streaming and memory/disk caching for native app icons.
+- **Multi-Parent Supervision & State Mirroring**: Direct key serialization in 2nd parent invites.
+- **Emergency Offline Challenge Recovery**: Daily time-based 6-digit challenge code generator for offline child unlock.
+- **Modern 3-Step Child Onboarding Flow**: Streamlined Scan & Connect, Permissions Checklist, and Linked confirmation screens.
+- **Manage Apps 3-Way Filter**: User, All, and System apps filtering with protection safeguards for critical Android system components.
 
 ## Current Focus
 

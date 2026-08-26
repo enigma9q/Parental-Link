@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 android { namespace 'com.enigma.familylinklite'; compileSdk 35
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     signingConfigs { shared { storeFile file('familylink-lite.keystore'); storePassword 'familylinklite'; keyAlias 'familylinklite'; keyPassword 'familylinklite' } }
-    defaultConfig { applicationId 'com.enigma.familylinklite'; minSdk 26; targetSdk 35; versionCode 32052; versionName '1.0.11' }
+    defaultConfig { applicationId 'com.enigma.familylinklite'; minSdk 26; targetSdk 35; versionCode 32053; versionName '1.0.12' }
     buildTypes { debug { signingConfig signingConfigs.shared }; release { signingConfig signingConfigs.shared } }
     lint { checkReleaseBuilds false; abortOnError false }
 }
