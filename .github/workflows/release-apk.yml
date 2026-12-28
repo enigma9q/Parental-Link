@@ -1,112 +1,141 @@
-name: Release APK & Auto-Tag
-
+name: Android beta
 on:
   push:
-    branches:
-      - main
-      - master
-    tags:
-      - 'v*'
+    branches: [main, 'refactor/**']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        description: Publish current main version if unreleased
+        default: false
 
 permissions:
-  contents: write
-
-concurrency:
-  group: parental-link-release-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
-
-      - name: Read app version & configure tag
+      - name: Check version
         id: version
-        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL: ${{ inputs.publish }}
+        run: python3 .github/android-version.py
+      - name: Compile from source and run unit tests
         run: |
-          VERSION_NAME=$(sed -n "s/.*versionName[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" app/build.gradle | head -n 1)
-          VERSION_CODE=$(sed -n "s/.*versionCode[[:space:]]*\([0-9][0-9]*\).*/\1/p" app/build.gradle | head -n 1)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+          bash gradlew --no-daemon clean :app:testReleaseUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
 
-          if [ -z "$VERSION_NAME" ]; then
-            echo "Could not read versionName from app/build.gradle" >&2
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unsigned-*
+          merge-multiple: true
+      - name: Prepare Android signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          /usr/bin/python3 -c 'import cryptography' || sudo apt-get install -y python3-cryptography
+      - name: Sign with the pinned beta identity
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_BETA_PKCS8_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          /usr/bin/python3 - "$dir" <<'PY'
+          import base64, datetime, hashlib, os, pathlib, sys
+          from cryptography import x509
+          from cryptography.hazmat.primitives import hashes, serialization as enc
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          target = pathlib.Path(sys.argv[1])
+          data = base64.b64decode(os.environ["SIGNING_KEY"].strip(), validate=True)
+          key = enc.load_der_private_key(data, password=None)
+          pub = key.public_key().public_bytes(enc.Encoding.DER, enc.PublicFormat.SubjectPublicKeyInfo)
+          if hashlib.sha256(pub).hexdigest() != "714c7042cd554c505731d72bc1999bc08278cff62c00a23fe305108dbff91dc8":
+              sys.exit("Unexpected signing identity")
+          # Keep all certificate fields fixed so Android sees the same signer on every run.
+          name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Parental-Link Beta")])
+          cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                  .serial_number(1).public_key(key.public_key())
+                  .not_valid_before(datetime.datetime(2025,1,1))
+                  .not_valid_after(datetime.datetime(2075,1,1)).sign(key, hashes.SHA256()))
+          (target / "key.der").write_bytes(data)
+          (target / "cert.der").write_bytes(cert.public_bytes(enc.Encoding.DER))
+          PY
+          unset SIGNING_KEY
+          apk="Parental-Link-$TAG.apk"
+          apksigner sign --key "$dir/key.der" --cert "$dir/cert.der" --out "$apk" app-release-unsigned.apk
+          apksigner verify --verbose --print-certs "$apk"
+          aapt dump badging "$apk" > badging.txt
+          grep -F "versionName='${TAG#v}'" badging.txt
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ env.TAG }}-${{ github.run_attempt }}
+          path: |
+            Parental-Link-*.apk
+            Parental-Link-*.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [build, sign]
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: release-${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-*
+          merge-multiple: true
+      - name: Publish once from the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          apk="Parental-Link-$TAG.apk"
+          sha256sum -c "$apk.sha256"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists. Leaving it unchanged."
+            exit 0
+          fi
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$tags"; then
+            echo "::error::Existing tag without release. Check its commit first."
             exit 1
           fi
-
-          TAG_NAME="v${VERSION_NAME}"
-          APK_NAME="Parental-Link-v${VERSION_NAME}.apk"
-
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-
-      - name: Auto-tag version if not yet tagged
-        shell: bash
-        run: |
-          TAG="${{ steps.version.outputs.tag_name }}"
-          echo "Checking if tag $TAG exists..."
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists locally or remotely."
-          else
-            if git ls-remote --tags origin | grep -q "refs/tags/$TAG"; then
-              echo "Tag $TAG already exists on remote origin."
-            else
-              echo "Creating and pushing new tag $TAG..."
-              git config user.name "github-actions[bot]"
-              git config user.email "github-actions[bot]@users.noreply.github.com"
-              git tag -a "$TAG" -m "Release $TAG"
-              git push origin "$TAG" || echo "Tag push completed or skipped"
-            fi
-          fi
-
-      - name: Prepare single Release APK
-        shell: bash
-        run: |
-          TARGET_APK="${{ steps.version.outputs.apk_name }}"
-          if [ -f "apk/Parental-Link.apk" ]; then
-            echo "Using repository APK: apk/Parental-Link.apk"
-            cp "apk/Parental-Link.apk" "$TARGET_APK"
-          else
-            echo "Building fresh release APK via Gradle..."
-            ./gradlew clean assembleRelease --no-daemon --stacktrace
-            cp "app/build/outputs/apk/release/app-release.apk" "$TARGET_APK"
-          fi
-          test -f "$TARGET_APK"
-          echo "Prepared release asset: $TARGET_APK"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.version.outputs.apk_name }}
-          path: ${{ steps.version.outputs.apk_name }}
-          if-no-files-found: error
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.version.outputs.apk_name }}
-          name: Parental-Link v${{ steps.version.outputs.version_name }}
-          tag_name: ${{ steps.version.outputs.tag_name }}
-          generate_release_notes: true
-          make_latest: true
+          gh release create "$TAG" "$apk" "$apk.sha256" --target "$GITHUB_SHA" --title "Parental-Link $TAG (beta)" --generate-notes --latest

@@ -1,15 +1,8 @@
 # Backlog
 
-## Before finalisation: rotate signing signature
+## Beta signing
 
-The current release keystore/signing signature is kept temporarily so GitHub-built APKs remain installable as updates on existing devices.
-
-Before the app is treated as final/public:
-
-1. Create a new private release keystore outside the repository.
-2. Remove the old tracked keystore from Git history or move to a fresh repository if history rewrite is too risky.
-3. Move release signing to local/CI secrets only.
-4. Publish a clear migration plan, because Android treats a changed signing key as a different update trust chain.
+The tracked test key is retired. Treat all historic copies as public. Verify the first signed beta on a clean device.
 
 ## UI and protocol follow-ups (Remaining Roadmap)
 

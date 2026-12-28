@@ -22,3 +22,12 @@ reference/
 # OS Specific
 .DS_Store
 Thumbs.db
+
+# Signing material and Android packages
+*.keystore
+*.jks
+*.p12
+*.pk8
+*.apk
+*.aab
+*.idsig
