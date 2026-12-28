@@ -170,7 +170,7 @@ final class SettingsScreens {
         secCard.addView(host.familySettings.parentPermanentNotificationRow());
         secCard.addView(host.menuScreens.menuDivider());
         secCard.addView(host.menuScreens.menuRowItem("ic_menu_key", Color.rgb(234, 179, 8),
-                "Change master password", "Update the supervisor master password", null,
+                "Change parent PIN", "Change the unlock PIN on this phone only", null,
                 v -> host.deviceSettings.promptMasterPasswordChange()));
         secCard.addView(host.menuScreens.menuDivider());
         secCard.addView(host.menuScreens.menuRowItem("ic_menu_globe", Color.rgb(59, 130, 246),
@@ -267,7 +267,7 @@ final class SettingsScreens {
 
     void showAppSettingsDialog() {
         String[] options = {"Theme: " + host.getSharedPreferences("p", 0).getString("themeMode", "dark"),
-                "Application language", "App lock / Biometrics", "Change master password"};
+                "Application language", "App lock / Biometrics", "Change parent PIN"};
         new AlertDialog.Builder(host)
                 .setTitle("App Settings")
                 .setItems(options,

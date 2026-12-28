@@ -11,6 +11,7 @@ import android.provider.Settings;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.ui.UiFactory;
 import com.google.zxing.*;

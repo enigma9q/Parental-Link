@@ -102,7 +102,7 @@ final class ChildCommandRouter {
                 String.format(java.util.Locale.US, "%06d", new java.security.SecureRandom().nextInt(1000000));
             host.getSharedPreferences("p", 0)
                 .edit()
-                .putString("childOtp", code)
+                .putString("childOtp", com.enigma.familylinklite.security.Credentials.seal("childOtp",code)).putLong("childOtpExpires",System.currentTimeMillis()+300000)
                 .putString("childOtpParent", who)
                 .apply();
             host.broadcast("One-time unlock code generated for " + who);

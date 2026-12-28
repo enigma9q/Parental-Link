@@ -1,6 +1,7 @@
 package com.enigma.familylinklite.services;
 
 import android.content.SharedPreferences;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import java.util.*;
 import org.json.JSONObject;
@@ -13,12 +14,6 @@ final class ParentAccess {
         this.service = service;
         prefs = service.getSharedPreferences("p", 0);
     }
-    static final Set<String> ALLOWED =
-        Collections.unmodifiableSet(new HashSet<>(Arrays.asList("activate_parent", "hello", "usage",
-            "current_app", "ping", "message", "chat", "quick_chat", "chat_status", "volume",
-            "child_audio_status", "lock_screen", "lock_timeout", "disable_use", "enable_use", "stop_timeout",
-            "snooze_ask_parent", "list_apps", "blocked_apps", "block_app", "unblock_app", "app_icon",
-            "block_current", "timeout_app", "timeout_current_app", "profile", "call_child")));
     static SharedPreferences.Editor clear(SharedPreferences.Editor e) {
         return e.remove("guestKey")
             .remove("guestId")
@@ -58,9 +53,8 @@ final class ParentAccess {
         String type = packet.getString("type");
         String result;
         long now = System.currentTimeMillis(), time = packet.optLong("time", 0);
-        if (id.isEmpty() || !id.equals(packet.optString("senderId")) || time < now - 120000
-            || time > now + 120000 || packet.optString("id").isEmpty() || (guest && !ALLOWED.contains(type))
-            || (pending && !"activate_parent".equals(type))) {
+        if (packet.optString("id").isEmpty() || !ParentPolicy.accepts(id,packet.optString("senderId"),type,
+           guest,pending,time,now,prefs.getLong("pendingUntil",0))) {
             result = "DENIED";
         } else if (pending) {
             String name = prefs.getString("pendingName", "");

@@ -65,7 +65,7 @@ final class ParentCommands {
         String commandLabel = type == null ? "command" : type;
         String commandId = java.util.UUID.randomUUID().toString();
         String commandValue = value == null ? "" : value;
-        boolean quiet = commandLabel.equals("usage") || commandLabel.equals("blocked_apps")
+        boolean quiet = commandLabel.equals("otp_generate") || commandLabel.equals("verify_offline_challenge") || commandLabel.equals("usage") || commandLabel.equals("blocked_apps")
                 || commandLabel.equals("list_apps") || commandLabel.equals("hello")
                 || commandLabel.equals("chat_status");
         if (!quiet) {

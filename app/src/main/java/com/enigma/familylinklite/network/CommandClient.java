@@ -95,13 +95,14 @@ public final class CommandClient {
                     .apply();
                 CommandStatusStore.record(
                     context, commandId, commandLabel, "Delivered", "Child responded", history);
+                String logged = type.equals("otp_generate") ? "[private]" : response;
                 String lower = response == null ? "" : response.toLowerCase(java.util.Locale.US);
                 if (lower.contains("unknown command") || lower.contains("invalid") || lower.contains("failed")
                     || lower.contains("unavailable")) {
-                    CommandStatusStore.record(context, commandId, commandLabel, "Failed", response, history);
+                    CommandStatusStore.record(context, commandId, commandLabel, "Failed", logged, history);
                 } else {
                     CommandStatusStore.record(
-                        context, commandId, commandLabel, "Executed", response, history);
+                        context, commandId, commandLabel, "Executed", logged, history);
                 }
                 mainHandler.post(() -> ok.call(response));
             } catch (Exception e) {

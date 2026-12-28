@@ -3,6 +3,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import com.enigma.familylinklite.core.AppConfig;
 import com.enigma.familylinklite.devices.ChildDevice;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import java.util.ArrayList;
 import java.util.List;

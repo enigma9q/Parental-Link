@@ -19,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.services.ChildServerService;
 

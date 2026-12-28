@@ -5,6 +5,7 @@ import android.text.InputType;
 import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
 import com.enigma.familylinklite.network.CommandClient;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.storage.DeviceStore;
 import java.util.*;

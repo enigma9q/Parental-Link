@@ -177,7 +177,7 @@ final class FamilySettings {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         CheckBox box = new CheckBox(host);
         box.setText(host.parentLock.canUseDeviceCredential()
-                        ? "Unlock with biometrics/device credential\nMaster password remains the fallback"
+                        ? "Unlock with biometrics/device credential\nParent PIN remains the fallback"
                         : "Unlock with biometrics unavailable\nSet a secure screen lock on this phone first");
         box.setTextColor(UiFactory.textColor(host));
         box.setTextSize(15);
@@ -209,7 +209,7 @@ final class FamilySettings {
     CheckBox parentRequireUnlockOnStartRow() {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         CheckBox box = new CheckBox(host);
-        box.setText("Require password on app startup\nMaster password prompt on app startup and resume");
+        box.setText("Require password on app startup\nParent PIN prompt on app startup and resume");
         box.setTextColor(UiFactory.textColor(host));
         box.setTextSize(15);
         box.setChecked(p.getBoolean("requireUnlockOnStart", true));

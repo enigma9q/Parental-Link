@@ -13,6 +13,7 @@ import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
 import com.enigma.familylinklite.devices.DeviceProfile;
 import com.enigma.familylinklite.network.CommandClient;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.storage.DeviceStore;
 import com.enigma.familylinklite.storage.SavedConnection;
@@ -349,13 +350,11 @@ final class DeviceSettings {
     void confirmRemoveChildDevice() {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         String child = p.getString("childNickname", "Child tablet");
-        String master = Credentials.pin(p);
         String msg = "Remove " + child + " from this parent app?";
         new AlertDialog.Builder(host)
             .setTitle("Remove child device?")
             .setMessage(msg
-                + "\n\nIf the child is online, Parental-Link will remove the parent link from the child first. If it is offline, write down the child parent PIN before removing it locally.\n\nParent PIN: "
-                + (master.length() > 0 ? master : "not set"))
+                + "\n\nOnline removal requires confirmation on the child. Keep the child settings PIN for offline removal.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue", (d, w) -> tryRemoveChildDeviceOnline())
             .show();
@@ -378,13 +377,11 @@ final class DeviceSettings {
     }
 
     void showOfflineChildRemovalWarning(String err) {
-        String master = Credentials.pin(host.getSharedPreferences("p", 0));
         AlertDialog dlg =
             new AlertDialog.Builder(host)
                 .setTitle("Child device is offline")
                 .setMessage(
-                    "The child device did not acknowledge removal. Removing it now may leave Parental-Link active on the child device.\n\nWrite down the child parent PIN and use it on the child device: Unlock settings > Remove Parental-Link settings.\n\nParent PIN: "
-                    + (master.length() > 0 ? master : "not set") + "\n\nError: " + err)
+                    "The child did not confirm removal. Use its child settings PIN to remove supervision locally." + "\n\nError: " + err)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove locally in 5", null)
                 .create();

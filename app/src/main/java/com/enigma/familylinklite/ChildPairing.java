@@ -16,6 +16,7 @@ import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
 import com.enigma.familylinklite.network.CommandClient;
 import com.enigma.familylinklite.network.PairingClient;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.storage.DeviceStore;
 import com.enigma.familylinklite.storage.SavedConnection;
@@ -201,8 +202,6 @@ final class ChildPairing {
             textBox.setOrientation(LinearLayout.VERTICAL);
             textBox.setPadding(UiFactory.dp(host, 10), 0, UiFactory.dp(host, 10), 0);
 
-            String formattedCode =
-                d.code.length() == 6 ? (d.code.substring(0, 3) + "  " + d.code.substring(3)) : d.code;
             TextView nameView = host.activityViews.tv(d.name, 15);
             nameView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             nameView.setPadding(0, 0, 0, 0);
@@ -214,14 +213,7 @@ final class ChildPairing {
             meta.setPadding(0, UiFactory.dp(host, 2), 0, 0);
             textBox.addView(meta);
 
-            boolean freshCode = now - d.codeUpdatedAtMs < 15000L;
-            TextView codeBadge = host.activityViews.tv(
-                "Code: " + formattedCode + (freshCode ? "  \u26A0 Code updated" : ""), 13);
-            codeBadge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            codeBadge.setTextColor(freshCode ? Color.rgb(220, 130, 20) : UiFactory.blue());
-            codeBadge.setPadding(0, UiFactory.dp(host, 2), 0, 0);
-            textBox.addView(codeBadge);
-
+            textBox.addView(UiFactory.mutedText(host,"Enter the code on the child screen",13));
             item.addView(textBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
             Button connectBtn = UiFactory.primaryButton(host, "Connect");
@@ -507,9 +499,9 @@ final class ChildPairing {
         host.activityViews.base("Parent app lock");
         host.currentScreen = "parent_lock_setup";
         SharedPreferences p = host.getSharedPreferences("p", 0);
-        host.root.addView(host.activityViews.tv("Use one master password", 20));
+        host.root.addView(host.activityViews.tv("Protect this phone", 20));
         host.root.addView(UiFactory.mutedText(host,
-            "The parent master password unlocks this parent app and supervises child device settings. Biometrics can be enabled as a convenience, but the master password stays the fallback.",
+            "Your parent PIN unlocks this phone. Each child has its own settings PIN. You can also enable biometrics.",
             14));
         CheckBox bio = new CheckBox(host);
         bio.setText(host.parentLock.canUseDeviceCredential()

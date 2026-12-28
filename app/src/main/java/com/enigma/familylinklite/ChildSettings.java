@@ -14,6 +14,7 @@ import android.provider.Settings;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.ui.UiFactory;
 import com.google.zxing.*;
@@ -58,14 +59,14 @@ final class ChildSettings {
         unlock.setOnClickListener(v -> {
             String entered = code.getText().toString().trim();
             String master = Credentials.pin(p);
-            String otp = p.getString("childOtp", "");
+            String otp = Credentials.read(p,"childOtp");
             if (entered.length() == 0) {
                 host.toast("Enter a code");
                 return;
             }
-            if (otp.length() > 0 && entered.equals(otp)) {
+            if (otp.length() > 0 && entered.equals(otp) && System.currentTimeMillis()<p.getLong("childOtpExpires",0)) {
                 host.childSettingsSessionUnlocked = true;
-                p.edit().remove("childOtp").remove("childOtpParent").apply();
+                p.edit().remove("childOtp").remove("childOtpParent").remove("childOtpExpires").apply();
                 showChildSettings("one-time code");
                 return;
             }

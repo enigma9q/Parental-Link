@@ -12,6 +12,7 @@ import android.text.*;
 import android.text.format.Formatter;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.google.zxing.*;

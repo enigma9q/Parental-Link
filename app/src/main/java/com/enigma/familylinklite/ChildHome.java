@@ -10,6 +10,7 @@ import android.os.*;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.enigma.familylinklite.services.ChildServerService;
@@ -113,7 +114,7 @@ final class ChildHome {
             "Authorise this only if you intend to stop monitoring on this child device.", 14));
         String reason = p.getString("childRemovalReason", "parent request");
         host.root.addView(host.activityViews.tv("Request: " + reason, 13));
-        EditText pass = host.activityViews.oneLine("Master password / parent password");
+        EditText pass = host.activityViews.oneLine("Child settings PIN");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         Button approve = host.activityViews.btn("Authorise removal");
         Button deny = host.activityViews.btn("Keep monitoring");
@@ -123,7 +124,7 @@ final class ChildHome {
         approve.setOnClickListener(removalClick -> {
             String saved = Credentials.pin(host.getSharedPreferences("p", 0));
             String entered = pass.getText().toString();
-            if (saved.length() > 0 && !saved.equals(entered)) {
+            if (saved.isEmpty() || !saved.equals(entered)) {
                 host.toast("Wrong password");
                 return;
             }

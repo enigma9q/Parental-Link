@@ -15,6 +15,7 @@ import com.enigma.familylinklite.MainActivity;
 import com.enigma.familylinklite.R;
 import com.enigma.familylinklite.chat.ChatIcons;
 import com.enigma.familylinklite.core.AppConfig;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.security.CryptoUtils;
 import java.io.*;
