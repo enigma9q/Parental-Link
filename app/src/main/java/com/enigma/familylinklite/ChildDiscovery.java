@@ -1,5 +1,7 @@
 package com.enigma.familylinklite;
 
+import static com.enigma.familylinklite.MainActivity.*;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -24,8 +26,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class ChildDiscovery {
     private final MainActivity host;
@@ -53,7 +53,7 @@ final class ChildDiscovery {
                         String name = parts.length > 4 ? parts[4] : "Child device";
                         String version = parts.length > 5 ? parts[5] : "";
                         String ready = parts.length > 6 ? parts[6] : "";
-                        String code = parts.length > 7 ? parts[7] : "";
+                        String code = "";
                         boolean known = false;
                         try {
                             known = host.key != null && parts[3].equals(pairingId());
@@ -63,8 +63,8 @@ final class ChildDiscovery {
                             if (!ip.equals(host.childIp)) {
                                 host.childIp = ip;
                                 new SavedConnection(host).saveChildIp(host.childIp);
-                                host.addLog("Connection", "Info", "Child rediscovered",
-                                        "New IP: " + host.childIp);
+                                host.addLog(
+                                    "Connection", "Info", "Child rediscovered", "New IP: " + host.childIp);
                                 host.runOnUiThread(() -> {
                                     host.toast("Child rediscovered at " + host.childIp);
                                     if ("dashboard".equals(host.currentScreen))
@@ -75,22 +75,22 @@ final class ChildDiscovery {
                             SharedPreferences prefs = host.getSharedPreferences("p", 0);
                             String savedIp = prefs.getString("childIp", "");
                             if (savedIp.length() > 0 && savedIp.equals(ip) && "READY".equalsIgnoreCase(ready)
-                                    && host.key != null) {
+                                && host.key != null) {
                                 prefs.edit()
-                                        .putBoolean("pairingMismatch", true)
-                                        .putString("pairingMismatchReason",
-                                                "Child device was reset and unlinked.")
-                                        .putString("pairingMismatchMessage",
-                                                "Child device was reset or removed settings, and is ready to pair again.")
-                                        .putLong("pairingMismatchAt", System.currentTimeMillis())
-                                        .apply();
+                                    .putBoolean("pairingMismatch", true)
+                                    .putString(
+                                        "pairingMismatchReason", "Child device was reset and unlinked.")
+                                    .putString("pairingMismatchMessage",
+                                        "Child device was reset or removed settings, and is ready to pair again.")
+                                    .putLong("pairingMismatchAt", System.currentTimeMillis())
+                                    .apply();
                                 host.runOnUiThread(() -> {
                                     if ("dashboard".equals(host.currentScreen))
                                         host.parentDashboard.showJavaDashboardPrototype();
                                 });
                             }
                             if ("pair_parent".equals(host.currentScreen)
-                                    || "devices".equals(host.currentScreen)) {
+                                || "devices".equals(host.currentScreen)) {
                                 if ("READY".equalsIgnoreCase(ready)) {
                                     updateLiveDiscoveredChild(ip, name, version, ready, code);
                                 }
@@ -102,12 +102,12 @@ final class ChildDiscovery {
                         String savedIp = prefs.getString("childIp", "");
                         if (savedIp.length() > 0 && savedIp.equals(removedIp)) {
                             prefs.edit()
-                                    .putBoolean("pairingMismatch", true)
-                                    .putString("pairingMismatchReason", "Child settings were reset.")
-                                    .putString("pairingMismatchMessage",
-                                            "Child tablet removed Parental-Link settings and is no longer linked.")
-                                    .putLong("pairingMismatchAt", System.currentTimeMillis())
-                                    .apply();
+                                .putBoolean("pairingMismatch", true)
+                                .putString("pairingMismatchReason", "Child settings were reset.")
+                                .putString("pairingMismatchMessage",
+                                    "Child tablet removed Parental-Link settings and is no longer linked.")
+                                .putLong("pairingMismatchAt", System.currentTimeMillis())
+                                .apply();
                             host.runOnUiThread(() -> {
                                 host.toast("Child tablet unlinked or reset");
                                 if ("dashboard".equals(host.currentScreen))
@@ -133,7 +133,7 @@ final class ChildDiscovery {
         boolean codeChanged = false;
         if (isNew) {
             DiscoveredChildDevice d =
-                    new DiscoveredChildDevice(cleanIp, name, version, ready, cleanCode, now);
+                new DiscoveredChildDevice(cleanIp, name, version, ready, cleanCode, now);
             host.liveDiscoveredChildren.put(cleanIp, d);
         } else {
             existing.lastSeenMs = now;
@@ -155,7 +155,7 @@ final class ChildDiscovery {
                 host.toast("Pairing code for " + deviceName + " updated to " + updatedCode);
                 if (host.pairCodeAlertNotice != null) {
                     host.pairCodeAlertNotice.setText(
-                            "\u26A0 Pairing code for " + deviceName + " updated to " + updatedCode);
+                        "\u26A0 Pairing code for " + deviceName + " updated to " + updatedCode);
                     host.pairCodeAlertNotice.setVisibility(View.VISIBLE);
                 }
             }
@@ -167,16 +167,16 @@ final class ChildDiscovery {
     void requestChildDiscovery() {
         try {
             String payload = host.key == null
-                    ? "FLITE_PAIR_FIND|" + host.getSharedPreferences("p", 0).getString("localDeviceId", "")
-                    : "FLITE_FIND|" + pairingId() + "|"
-                            + host.getSharedPreferences("p", 0).getString("localDeviceId", "");
+                ? "FLITE_PAIR_FIND|" + host.getSharedPreferences("p", 0).getString("localDeviceId", "")
+                : "FLITE_FIND|" + pairingId() + "|"
+                    + host.getSharedPreferences("p", 0).getString("localDeviceId", "");
             byte[] data = payload.getBytes(StandardCharsets.UTF_8);
             new Thread(() -> {
                 try {
                     DatagramSocket ds = new DatagramSocket();
                     ds.setBroadcast(true);
                     DatagramPacket p = new DatagramPacket(
-                            data, data.length, InetAddress.getByName("255.255.255.255"), DISCOVERY_PORT);
+                        data, data.length, InetAddress.getByName("255.255.255.255"), DISCOVERY_PORT);
                     ds.send(p);
                     ds.close();
                 } catch (Exception e) {
@@ -212,22 +212,22 @@ final class ChildDiscovery {
 
     void markConnectionSearch(String status, boolean redraw) {
         host.getSharedPreferences("p", 0)
-                .edit()
-                .putBoolean("connectionSearchActive", true)
-                .putLong("connectionSearchStartedAt", System.currentTimeMillis())
-                .putString("connectionSearchStatus", status)
-                .apply();
+            .edit()
+            .putBoolean("connectionSearchActive", true)
+            .putLong("connectionSearchStartedAt", System.currentTimeMillis())
+            .putString("connectionSearchStatus", status)
+            .apply();
         if ("dashboard".equals(host.currentScreen))
             host.parentDashboard.showJavaDashboardPrototype();
     }
 
     void clearConnectionSearch() {
         host.getSharedPreferences("p", 0)
-                .edit()
-                .putBoolean("connectionSearchActive", false)
-                .remove("connectionSearchStartedAt")
-                .remove("connectionSearchStatus")
-                .apply();
+            .edit()
+            .putBoolean("connectionSearchActive", false)
+            .remove("connectionSearchStartedAt")
+            .remove("connectionSearchStatus")
+            .apply();
     }
 
     void scanLocalNetworkForChild(String reason, boolean redraw) {
@@ -241,15 +241,15 @@ final class ChildDiscovery {
                     return;
                 }
                 host.getSharedPreferences("p", 0)
-                        .edit()
-                        .putString("connectionSearchStatus", "scanning 0%")
-                        .apply();
+                    .edit()
+                    .putString("connectionSearchStatus", "scanning 0%")
+                    .apply();
                 host.runOnUiThread(() -> {
                     if ("dashboard".equals(host.currentScreen))
                         host.parentDashboard.showJavaDashboardPrototype();
                 });
                 host.addLog(
-                        "Connection", "Info", "Searching local network", reason + " on " + prefix + "0/24");
+                    "Connection", "Info", "Searching local network", reason + " on " + prefix + "0/24");
                 String self = own == null ? "" : own.trim();
                 int lastPct = -1;
                 int lastActivityPct = -25;
@@ -258,9 +258,9 @@ final class ChildDiscovery {
                     if (pct >= lastPct + 10 || pct == 100) {
                         lastPct = pct;
                         host.getSharedPreferences("p", 0)
-                                .edit()
-                                .putString("connectionSearchStatus", "scanning " + pct + "%")
-                                .apply();
+                            .edit()
+                            .putString("connectionSearchStatus", "scanning " + pct + "%")
+                            .apply();
                         host.runOnUiThread(() -> {
                             if ("dashboard".equals(host.currentScreen))
                                 host.parentDashboard.showJavaDashboardPrototype();
@@ -269,7 +269,7 @@ final class ChildDiscovery {
                     if (pct >= lastActivityPct + 25 || pct == 100) {
                         lastActivityPct = pct;
                         host.addLog("Connection", "Info", "Network scan " + pct + "%",
-                                "Encrypted search on " + prefix + "0/24");
+                            "Encrypted search on " + prefix + "0/24");
                     }
                     String ip = prefix + i;
                     if (ip.equals(self))
@@ -342,6 +342,10 @@ final class ChildDiscovery {
     }
 
     String pairingId() {
+        if (host.parentEnrollment.secondary()) {
+            // Discovery advertises the child's primary channel ID, shared in the approved device record.
+            return host.getSharedPreferences("p", 0).getString("childInternalId", "");
+        }
         return CryptoUtils.pairingId(host.key);
     }
 }

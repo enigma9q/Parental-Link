@@ -157,6 +157,9 @@ public class ParentMonitorService extends Service {
         long todayMins = -1;
 
         for (String line : (resp == null ? "" : resp).split("\\n")) {
+            if (dev != null && line.startsWith("SECOND_PARENT_FINGERPRINT:")) {
+                com.enigma.familylinklite.storage.DeviceStore.trusted(p, dev.id, line.substring(26).trim());
+            }
             if (line.startsWith("VERSION:"))
                 ed.putString("remoteVersion", line.substring(8).trim());
             else if (line.startsWith("PERMISSIONS:"))

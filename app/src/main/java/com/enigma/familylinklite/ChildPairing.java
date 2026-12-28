@@ -16,8 +16,8 @@ import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
 import com.enigma.familylinklite.network.CommandClient;
 import com.enigma.familylinklite.network.PairingClient;
-import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.storage.DeviceStore;
 import com.enigma.familylinklite.storage.SavedConnection;
 import com.enigma.familylinklite.ui.UiFactory;
@@ -213,7 +213,7 @@ final class ChildPairing {
             meta.setPadding(0, UiFactory.dp(host, 2), 0, 0);
             textBox.addView(meta);
 
-            textBox.addView(UiFactory.mutedText(host,"Enter the code on the child screen",13));
+            textBox.addView(UiFactory.mutedText(host, "Enter the code on the child screen", 13));
             item.addView(textBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
             Button connectBtn = UiFactory.primaryButton(host, "Connect");
@@ -286,8 +286,6 @@ final class ChildPairing {
                 return;
             }
             if (isLikelyIp(ip)) {
-                host.childIp = ip;
-                new SavedConnection(host).saveChildIp(ip);
                 host.toast("QR scanned. Connecting to " + ip);
                 if ("repair_pairing".equals(host.currentScreen))
                     host.deviceSettings.clearChildStatusOnly();
@@ -322,6 +320,10 @@ final class ChildPairing {
     }
 
     void pairWithChild(String ip, String code) {
+        if (!DeviceStore.canAddDevice(host)) {
+            host.toast("Device limit reached");
+            return;
+        }
         if (host.parentEnrollment.secondary() || code == null || !code.matches("[0-9]{6}")) {
             host.toast("Enter the code shown on the child");
             return;
@@ -362,13 +364,13 @@ final class ChildPairing {
     void handlePairingSuccess(String ip, String k, String resp) {
         try {
             // Save the new child by its own ID, never overwrite the previously active device.
-            host.childIp = ip;
-            try {
-                host.key = Base64.getDecoder().decode(k);
-            } catch (Exception ignored) {
-            }
-            host.unlockedThisRun = true;
+            byte[] confirmed = Base64.getDecoder().decode(k);
+            if (confirmed.length != 32)
+                throw new IllegalArgumentException();
             savePairingResponse(ip, resp);
+            host.childIp = ip;
+            host.key = confirmed;
+            host.unlockedThisRun = true;
             host.getSharedPreferences("p", 0)
                 .edit()
                 .putBoolean("pairingMismatch", false)
@@ -377,7 +379,7 @@ final class ChildPairing {
                 .apply();
             showMasterPasswordAfterPairing(ip, resp);
         } catch (Exception e) {
-            host.toast("Pairing saved with errors");
+            host.toast("Could not save this pairing. Check your device list.");
             host.out(e.getMessage());
         }
     }
@@ -386,7 +388,7 @@ final class ChildPairing {
         try {
             String[] p = (resp == null ? "" : resp).split("\\|");
             SharedPreferences.Editor e = host.getSharedPreferences("p", 0).edit();
-            e.putString("childIp", ip);
+
             if (p.length > 3)
                 e.putString("remoteVersion", p[3]);
             if (p.length > 4)
@@ -397,9 +399,7 @@ final class ChildPairing {
                 e.putString("childDeviceModel", p[7].trim());
             String internal =
                 (p.length > 2 && p[2].length() > 0 ? p[2] : "child-" + UUID.randomUUID().toString());
-            e.putString("childInternalId", internal)
-                .putString("childIdentityKey", internal + "@" + ip)
-                .apply();
+            e.putString("childInternalId", internal).putString("childIdentityKey", internal + "@" + ip);
 
             ChildDevice d = new ChildDevice();
             d.id = internal;
@@ -411,9 +411,12 @@ final class ChildPairing {
             if (p.length > 3)
                 d.remoteVersion = p[3];
             d.lastStatusMs = System.currentTimeMillis();
-            DeviceStore.saveOrUpdateDevice(host, d);
+            if (!DeviceStore.saveOrUpdateDevice(host, d))
+                throw new IllegalStateException("Device list full");
+            e.apply();
             DeviceStore.setActiveDeviceId(host, d.id);
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
+            throw new IllegalStateException("Pairing record unavailable", failure);
         }
     }
 

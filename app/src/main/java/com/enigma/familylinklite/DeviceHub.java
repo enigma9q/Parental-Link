@@ -457,6 +457,9 @@ final class DeviceHub {
             host.root.addView(host.menuScreens.sectionLabel(host.activityViews.tr(R.string.parents)));
             host.root.addView(deviceListRow("\uD83D\uDC64", p.getString("parentName", "Parent Control"),
                 "Trusted parent", 0, null, null));
+            if (p.contains("guestId"))
+                host.root.addView(
+                    deviceListRow("👤", p.getString("guestName", "Parent"), "Second parent", 0, null, null));
             host.root.addView(host.menuScreens.menuDivider());
             host.root.addView(UiFactory.mutedText(host,
                 "Only paired parents are shown here. Child devices are managed from the parent app.", 13));

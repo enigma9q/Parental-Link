@@ -10,8 +10,8 @@ import android.os.*;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
-import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.enigma.familylinklite.services.ChildServerService;
 import com.enigma.familylinklite.ui.UiFactory;
@@ -299,10 +299,10 @@ final class ChildHome {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         String saved = Credentials.pin(p);
         if (saved.length() == 0) {
-            host.toast("Set a parent child settings PIN before using recovery");
+            host.toast("Set a child settings PIN before using recovery");
             return;
         }
-        EditText input = host.activityViews.oneLine("Parent child settings PIN");
+        EditText input = host.activityViews.oneLine("Child settings PIN");
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(host)
             .setTitle("Re-link parent")

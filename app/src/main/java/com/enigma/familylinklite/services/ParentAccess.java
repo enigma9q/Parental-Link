@@ -1,8 +1,8 @@
 package com.enigma.familylinklite.services;
 
 import android.content.SharedPreferences;
-import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.Credentials;
 import java.util.*;
 import org.json.JSONObject;
 
@@ -49,12 +49,16 @@ final class ParentAccess {
             }
         }
         JSONObject packet = new JSONObject(json);
+        if (packet.optInt("protocol", 0) < ChildServerService.MIN_PROTOCOL
+            || packet.optInt("minProtocol", Integer.MAX_VALUE) > ChildServerService.PROTOCOL_VERSION)
+            return CryptoUtils.encryptAesGcm(channel, "DENIED");
         String id = prefs.getString(pending ? "pendingId" : guest ? "guestId" : "parentDeviceId", "");
         String type = packet.getString("type");
         String result;
         long now = System.currentTimeMillis(), time = packet.optLong("time", 0);
-        if (packet.optString("id").isEmpty() || !ParentPolicy.accepts(id,packet.optString("senderId"),type,
-           guest,pending,time,now,prefs.getLong("pendingUntil",0))) {
+        if (packet.optString("id").isEmpty()
+            || !ParentPolicy.accepts(id, packet.optString("senderId"), type, guest, pending, time, now,
+                prefs.getLong("pendingUntil", 0))) {
             result = "DENIED";
         } else if (pending) {
             String name = prefs.getString("pendingName", "");

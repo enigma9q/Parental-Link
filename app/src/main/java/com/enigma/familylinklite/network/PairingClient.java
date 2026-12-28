@@ -28,6 +28,9 @@ public final class PairingClient {
                 String response = reader.readLine();
                 if (response != null && response.startsWith("OK|")) {
                     String[] fields = response.split("\\|", -1);
+                    if (fields.length < 6 || Integer.parseInt(fields[4]) < AppConfig.MIN_SUPPORTED_PROTOCOL
+                        || Integer.parseInt(fields[5]) > AppConfig.PROTOCOL_VERSION)
+                        throw new SecurityException("Update both devices");
                     byte[] key = ParentIdentity.unwrap(fields[1]);
                     if (key.length != 32)
                         throw new SecurityException();

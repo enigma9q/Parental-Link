@@ -200,19 +200,6 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         dismissIncomingNotificationIfAny();
-        if (intent != null && "child_dashboard".equals(intent.getStringExtra("open"))) {
-            childPairingDetailsVisible = false;
-            childHome.showChild();
-            return;
-        }
-        if (intent != null && "child_settings".equals(intent.getStringExtra("open"))) {
-            childSettings.showChildSettingsGate();
-            return;
-        }
-        if (intent != null && "child_requests".equals(intent.getStringExtra("open"))) {
-            childHome.showChildAskParentScreen();
-            return;
-        }
         handleDeepLinkOrStart();
     }
 
@@ -233,22 +220,7 @@ public class MainActivity extends Activity {
     void startBackgroundDeviceSync() {
         SharedPreferences p = getSharedPreferences("p", 0);
         if ("parent".equals(p.getString("role", ""))) {
-            childDiscovery.startDiscoveryListener();
-            childDiscovery.requestChildDiscovery();
-            List<ChildDevice> devices = DeviceStore.getAllDevices(this);
-            for (ChildDevice d : devices) {
-                if (d != null && d.ip != null && d.ip.length() > 0 && key != null) {
-                    new CommandClient(this).send(d.ip, key, "usage", "today",
-                        resp
-                        -> {
-                            try {
-                                DeviceStore.updateFromUsageResponse(this, d.id, resp);
-                            } catch (Exception ignored) {
-                            }
-                        },
-                        err -> {});
-                }
-            }
+            deviceHub.syncAllDevicesAsync();
         }
     }
 
@@ -277,6 +249,12 @@ public class MainActivity extends Activity {
 
     void handleDeepLinkOrStart() {
         Intent launch = getIntent();
+        String role = getSharedPreferences("p", 0).getString("role", "");
+        if (launch != null && launch.getStringExtra("open") != null
+            && launch.getStringExtra("open").startsWith("child_") && !"child".equals(role)) {
+            showStartOrSaved();
+            return;
+        }
         if (launch != null && "unlock_request".equals(launch.getStringExtra("open"))) {
             if (shouldRequireParentLockNow()) {
                 pendingSecureAction = "unlock_request";
@@ -302,12 +280,8 @@ public class MainActivity extends Activity {
         }
         Uri u = launch != null ? launch.getData() : null;
         if (u != null && "family-link".equals(u.getScheme()) && "pair".equals(u.getHost())) {
-            String code = u.getQueryParameter("code");
-            getSharedPreferences("p", 0)
-                .edit()
-                .putString("pendingPairCode", code == null ? "" : code)
-                .apply();
-            childPairing.showParentConnection(code == null ? "" : code);
+            toast("Use the in-app pairing scanner");
+            showStartOrSaved();
             return;
         }
         if (u != null && "family-link".equals(u.getScheme()) && "add-parent".equals(u.getHost())) {

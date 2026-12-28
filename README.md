@@ -6,25 +6,34 @@ Parental-Link is a local Wi-Fi Android supervision app for parent and child devi
 
 `1.0.12`
 
-### What's New in v1.0.12:
-- **Redesigned 2nd Parent Trust & Fingerprint Security Verification**:
-  - Primary parent invite QR code bundles shared symmetric AES encryption keys for all child devices, the master password, and registers a unique 2nd parent cryptographic fingerprint.
-  - Child devices log interactions from non-primary parent senders and report `SECOND_PARENT_FINGERPRINT` in status heartbeats to the primary parent.
-  - If a child reports an unrecognized/unauthorized parent fingerprint, the app triggers a **persistent ongoing security notification** (`🚨 Unauthorized Parent Detected`) and a red alert banner in the Device Hub and Dashboard. The alert cannot be dismissed until the compromised child device is removed and re-added with fresh encryption keys.
-- **Master Password Synchronization Gate**:
-  - Enforced that the master password can only be modified when **all supervised child devices are online** if a 2nd parent is active, guaranteeing atomic credential rotation across all family devices.
-- **Home Screen Lag & Performance Optimization**:
-  - Eliminated the recursive sync re-render loop on the Device Hub screen.
-  - Implemented debounced background synchronization (minimum 8s interval) for smooth, lag-free UI navigation without network flooding.
-- **Blue Theme Icon & GUI Harmonization**:
-  - Unified all menu icons, back navigation buttons, and touch targets to match the refined blue theme design system.
+## Unreleased beta • protocol 10
 
-### What's New in v1.0.11:
-- **App Icons Transfer & Caching Layer**: Real-time streaming and memory/disk caching for native app icons.
-- **Multi-Parent Supervision & State Mirroring**: Direct key serialization in 2nd parent invites.
-- **Emergency Offline Challenge Recovery**: Daily time-based 6-digit challenge code generator for offline child unlock.
-- **Modern 3-Step Child Onboarding Flow**: Streamlined Scan & Connect, Permissions Checklist, and Linked confirmation screens.
-- **Manage Apps 3-Way Filter**: User, All, and System apps filtering with protection safeguards for critical Android system components.
+Use the same branch build on all phones and tablets. Start with clean app data and enroll each device again. Keep device clocks automatic. Pair only on a trusted local network. The primary pairing code travels over the local connection, so initial pairing still assumes a trusted network.
+
+### Primary parent
+
+1. Choose Parent → Primary parent. Scan the child's QR inside the app or select the discovered tablet and enter the six digits displayed on it.
+2. Set a PIN for this phone and a different PIN for the child's settings. Save these independently.
+3. To change only the phone PIN, use Settings → Change parent PIN. To change a tablet PIN, use Manage devices → Manage parent → select the child. The tablet must confirm the change.
+
+### Second parent
+
+1. Choose Parent → Join as second parent on the second phone.
+2. On the primary phone, open Manage devices → Manage parent, authenticate and select a child. Choose Scan second parent's phone.
+3. Compare the phone ID on both screens. Assign a name, approve and confirm with the primary PIN.
+4. Scan the returned approval QR with the second phone. Confirm the child and set a local PIN. The child must be online and confirm activation. The five-minute request expires if you wait too long.
+5. For another child use Join another child and repeat. Each tablet has its own access record. Verify the name on the primary phone after a status refresh.
+
+The second phone can supervise independently. Only the primary phone can enroll or revoke another parent, set child PINs or generate emergency codes. Replacement takes effect upon activation. Revocation is per child and requires a live confirmation. A timeout means the result is unknown. Retry and check the tablet before relying on revocation.
+
+### Device test checklist
+
+- Pair two tablets. Switch the active child, refresh and check independent status.
+- Cancel an invitation and let another expire. Existing access should remain unchanged.
+- Enroll and restart the second phone. Confirm its identity persists and commands work while the primary is offline.
+- Change the phone PIN offline and verify the child settings PIN remains unchanged.
+- Revoke access to only one tablet and verify that the other still responds.
+- Confirm the one-time unlock code works once and expires in five minutes.
 
 ## Current Focus
 

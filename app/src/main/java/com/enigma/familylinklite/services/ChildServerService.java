@@ -15,8 +15,8 @@ import com.enigma.familylinklite.MainActivity;
 import com.enigma.familylinklite.R;
 import com.enigma.familylinklite.chat.ChatIcons;
 import com.enigma.familylinklite.core.AppConfig;
-import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.CryptoUtils;
 import java.io.*;
 import java.net.*;
@@ -51,7 +51,7 @@ public class ChildServerService extends Service {
 
     int previousDndFilter = -1;
 
-    byte[] key;
+    volatile byte[] key;
 
     Thread serverThread;
 
@@ -236,7 +236,15 @@ public class ChildServerService extends Service {
                 return;
             }
             BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
-            String line = r.readLine();
+            StringBuilder buffer = new StringBuilder();
+            int ch;
+            while ((ch = r.read()) != -1 && ch != '\n') {
+                if (buffer.length() >= 1048576)
+                    throw new IOException("Command too large");
+                if (ch != '\r')
+                    buffer.append((char) ch);
+            }
+            String line = buffer.toString();
             PrintWriter w = new PrintWriter(s.getOutputStream(), true);
             if (line != null && line.startsWith("PAIR|")) {
                 w.println(primaryPairing.handlePair(line, ip));
@@ -252,14 +260,6 @@ public class ChildServerService extends Service {
             }
             broadcast("Rejected invalid command");
         }
-    }
-
-    String encrypt(String plain) throws Exception {
-        return CryptoUtils.encryptAesGcm(key, plain);
-    }
-
-    String decrypt(String data) throws Exception {
-        return CryptoUtils.decryptAesGcm(key, data);
     }
 
     void createChannel() {

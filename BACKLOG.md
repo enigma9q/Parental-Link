@@ -8,21 +8,11 @@ The tracked test key is retired. Treat all historic copies as public. Verify the
 
 - **Launcher Category Folders & Focus Desktops**: Auto-generated/parent-editable folders (Games, Education, Video, Tools) and profile-based focus desktops for homework/bedtime.
 
-## Done in v1.0.12
+## Protocol 10 verification
 
-- **Redesigned 2nd Parent Trust & Fingerprint Security Verification**:
-  - Primary parent invite QR code bundles shared symmetric AES encryption keys for all child devices, the master password, and registers a unique 2nd parent cryptographic fingerprint.
-  - Child devices log interactions from non-primary parent senders and report `SECOND_PARENT_FINGERPRINT` in status heartbeats to the primary parent.
-  - If a child reports an unrecognized/unauthorized parent fingerprint, the app triggers a **persistent ongoing security notification** (`🚨 Unauthorized Parent Detected`) and a red alert banner in the Device Hub and Dashboard. The alert cannot be dismissed until the compromised child device is removed and re-added with fresh encryption keys.
-- **Master Password Synchronization Gate**:
-  - Enforced that the master password can only be modified when **all supervised child devices are online** if a 2nd parent is active, guaranteeing atomic credential rotation across all family devices.
-- **Home Screen Lag & Performance Optimization**:
-  - Eliminated the recursive sync re-render loop on the Device Hub screen.
-  - Implemented debounced background synchronization (minimum 8s interval) for smooth, lag-free UI navigation without network flooding.
-- **Blue Theme Icon & GUI Harmonization**:
-  - Unified all menu icons, back navigation buttons, and touch targets to match the refined blue theme design system.
+Run the device checklist in README.md before releasing the new enrollment flow. Verify Android Keystore and QR pairing on physical devices. Keep primary pairing on a trusted network pending a mutually authenticated setup channel.
 
-## Done in v1.0.11
+## Historical v1.0.11
 
 - **App Icons Transfer & Caching Layer**:
   - `app_icon` protocol streams high-resolution compressed PNG icons from child device to parent over local Wi-Fi.

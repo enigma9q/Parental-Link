@@ -17,8 +17,8 @@ import com.enigma.familylinklite.MainActivity;
 import com.enigma.familylinklite.R;
 import com.enigma.familylinklite.chat.ChatIcons;
 import com.enigma.familylinklite.core.AppConfig;
-import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.Credentials;
 import com.enigma.familylinklite.security.CryptoUtils;
 import java.io.*;
 import java.net.*;
@@ -41,7 +41,7 @@ final class PrimaryPairing {
             String[] p = line.split("\\|");
             String code = p.length > 1 ? p[1].replaceAll("\\D", "") : "";
             String parentId = p.length > 2 ? p[2] : "";
-            if (p.length != 4 || parentId.isEmpty())
+            if (p.length != 4 || parentId.isEmpty() || !code.matches("[0-9]{6}"))
                 return "NO|update-required";
             SharedPreferences prefs = host.getSharedPreferences("p", 0);
             boolean linked =
