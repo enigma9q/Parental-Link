@@ -1,4 +1,5 @@
 package com.enigma.familylinklite;
+import static com.enigma.familylinklite.MainActivity.*;
 
 import android.Manifest;
 import android.app.*;
@@ -13,6 +14,7 @@ import android.provider.Settings;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.ui.UiFactory;
 import com.google.zxing.*;
 import com.google.zxing.integration.android.IntentIntegrator;
@@ -26,8 +28,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class ChildSettings {
     private final MainActivity host;
@@ -45,8 +45,8 @@ final class ChildSettings {
         host.currentScreen = "child_settings_gate";
         SharedPreferences p = host.getSharedPreferences("p", 0);
         host.root.addView(host.activityViews.tv(
-                "Enter a one-time code from the parent app or the child master password.", 15));
-        EditText code = host.activityViews.oneLine("Code or master password");
+            "Enter a one-time code from the parent app or the child settings PIN.", 15));
+        EditText code = host.activityViews.oneLine("Code or child settings PIN");
         code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         code.setFilters(new InputFilter[] {new InputFilter.LengthFilter(8)});
         host.root.addView(code);
@@ -57,7 +57,7 @@ final class ChildSettings {
         host.root.addView(back);
         unlock.setOnClickListener(v -> {
             String entered = code.getText().toString().trim();
-            String master = p.getString("parentPassword", "");
+            String master = Credentials.pin(p);
             String otp = p.getString("childOtp", "");
             if (entered.length() == 0) {
                 host.toast("Enter a code");
@@ -71,7 +71,7 @@ final class ChildSettings {
             }
             if (master.length() > 0 && entered.equals(master)) {
                 host.childSettingsSessionUnlocked = true;
-                showChildSettings("master password");
+                showChildSettings("child settings PIN");
                 return;
             }
             host.addLog("Wrong child settings unlock attempt");
@@ -83,14 +83,14 @@ final class ChildSettings {
     void startQrScanSafely() {
         try {
             if (Build.VERSION.SDK_INT >= 23
-                    && host.checkSelfPermission(Manifest.permission.CAMERA)
-                            != PackageManager.PERMISSION_GRANTED) {
+                && host.checkSelfPermission(Manifest.permission.CAMERA)
+                    != PackageManager.PERMISSION_GRANTED) {
                 host.requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA_SCAN_REQUEST);
                 host.toast("Allow camera permission, then press Scan QR again");
                 return;
             }
             IntentIntegrator integrator = new IntentIntegrator(host);
-            integrator.setPrompt("Scan child pairing QR");
+            integrator.setPrompt("Scan Parental-Link QR");
             integrator.setBeepEnabled(false);
             integrator.setOrientationLocked(false);
             integrator.initiateScan();
@@ -107,50 +107,50 @@ final class ChildSettings {
 
         // 1. Connection & Status Card
         LinearLayout connCard = host.familySettings.settingsCard(
-                "\uD83D\uDCE1 " + host.activityViews.tr(R.string.connection_information));
+            "\uD83D\uDCE1 " + host.activityViews.tr(R.string.connection_information));
         TextView connSub =
-                UiFactory.mutedText(host, host.activityViews.tr(R.string.unlocked_with) + ": " + method, 12);
+            UiFactory.mutedText(host, host.activityViews.tr(R.string.unlocked_with) + ": " + method, 12);
         connSub.setPadding(0, 0, 0, UiFactory.dp(host, 6));
         connCard.addView(connSub);
         connCard.addView(host.activityViews.tv("Parent: " + p.getString("parentName", "Parent Control")
-                        + "\nDevice ID: " + p.getString("localDeviceId", "unknown")
-                        + "\nIP: " + host.networkTools.getIp() + "\nServer: \u25CF Running",
-                14));
+                + "\nDevice ID: " + p.getString("localDeviceId", "unknown")
+                + "\nIP: " + host.networkTools.getIp() + "\nServer: \u25CF Running",
+            14));
         host.root.addView(connCard);
 
         // 2. Android Permissions Card
         LinearLayout permCard = host.familySettings.settingsCard(
-                "\uD83D\uDEE1\uFE0F " + host.activityViews.tr(R.string.required_access));
+            "\uD83D\uDEE1\uFE0F " + host.activityViews.tr(R.string.required_access));
         TextView permSub = UiFactory.mutedText(host,
-                host.childPermissions.childLocalPermissionsOk()
-                        ? ("\u2713 " + host.activityViews.tr(R.string.required_access_ok))
-                        : ("\u26A0\uFE0F " + host.activityViews.tr(R.string.new_permissions_needed)),
-                13);
+            host.childPermissions.childLocalPermissionsOk()
+                ? ("\u2713 " + host.activityViews.tr(R.string.required_access_ok))
+                : ("\u26A0\uFE0F " + host.activityViews.tr(R.string.new_permissions_needed)),
+            13);
         permSub.setTextColor(
-                host.childPermissions.childLocalPermissionsOk() ? UiFactory.green() : UiFactory.red());
+            host.childPermissions.childLocalPermissionsOk() ? UiFactory.green() : UiFactory.red());
         permSub.setPadding(0, 0, 0, UiFactory.dp(host, 8));
         permCard.addView(permSub);
 
         addPermissionRowToCard(permCard, "Default Home Launcher", host.childPermissions.isDefaultLauncher(),
-                v -> host.childPermissions.openHomeLauncherSettings());
+            v -> host.childPermissions.openHomeLauncherSettings());
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.device_administrator),
-                isDeviceAdminActive(),
-                v
-                -> host.startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                        new ComponentName(host, AdminReceiver.class))));
+            isDeviceAdminActive(),
+            v
+            -> host.startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                        new ComponentName(host, AdminReceiver.class))));
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.usage_access), hasUsageAccess(),
-                v -> host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+            v -> host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.accessibility_service),
-                isAccessibilityEnabled(),
-                v -> host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+            isAccessibilityEnabled(),
+            v -> host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.notifications),
-                host.childPermissions.hasNotificationPermission(), v -> {
-                    if (Build.VERSION.SDK_INT >= 33)
-                        host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
-                    else
-                        host.toast("Notifications allowed");
-                });
+            host.childPermissions.hasNotificationPermission(), v -> {
+                if (Build.VERSION.SDK_INT >= 33)
+                    host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
+                else
+                    host.toast("Notifications allowed");
+            });
         addPermissionRowToCard(permCard, "Camera", host.childPermissions.hasCameraPermission(), v -> {
             if (Build.VERSION.SDK_INT >= 23)
                 host.requestPermissions(new String[] {Manifest.permission.CAMERA}, 8);
@@ -164,14 +164,14 @@ final class ChildSettings {
                 host.toast("Microphone allowed");
         });
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.display_over_other_apps),
-                host.childPermissions.hasOverlayPermission(),
-                v -> host.childPermissions.openOverlayPermissionSettings());
+            host.childPermissions.hasOverlayPermission(),
+            v -> host.childPermissions.openOverlayPermissionSettings());
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.dnd_policy_access),
-                host.childPermissions.hasNotificationPolicyAccess(),
-                v -> host.startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+            host.childPermissions.hasNotificationPolicyAccess(),
+            v -> host.startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
         addPermissionRowToCard(permCard, host.activityViews.tr(R.string.battery_unrestricted),
-                host.childPermissions.isBatteryUnrestricted(),
-                v -> host.childPermissions.openBatteryPermissionSettings());
+            host.childPermissions.isBatteryUnrestricted(),
+            v -> host.childPermissions.openBatteryPermissionSettings());
         host.root.addView(permCard);
 
         // 3. Actions & Management Card
@@ -189,7 +189,7 @@ final class ChildSettings {
 
         // 4. Danger Zone
         LinearLayout dangerCard = host.familySettings.settingsCard(
-                "\u26A0\uFE0F " + host.activityViews.tr(R.string.remove_parental_control));
+            "\u26A0\uFE0F " + host.activityViews.tr(R.string.remove_parental_control));
         Button remove = UiFactory.button(host, host.activityViews.tr(R.string.remove_parental_control));
         remove.setTextColor(UiFactory.red());
         dangerCard.addView(remove);
@@ -214,24 +214,23 @@ final class ChildSettings {
             b.setPadding(UiFactory.dp(host, 8), 0, UiFactory.dp(host, 8), 0);
             b.setOnClickListener(action);
             row.addView(b,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 32)));
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 32)));
         }
         card.addView(row);
     }
 
     void confirmChildTravelMode(String method) {
         new AlertDialog.Builder(host)
-                .setTitle(host.activityViews.tr(R.string.remove_all_limitations_title))
-                .setMessage(host.activityViews.tr(R.string.remove_all_limitations_msg) + "\n\n"
-                        + host.activityViews.tr(R.string.authorised_by) + ": " + method)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(host.activityViews.tr(R.string.remove_limitations),
-                        (d, w) -> {
-                            removeAllLocalLimitations(method);
-                            showChildSettings(method);
-                        })
-                .show();
+            .setTitle(host.activityViews.tr(R.string.remove_all_limitations_title))
+            .setMessage(host.activityViews.tr(R.string.remove_all_limitations_msg) + "\n\n"
+                + host.activityViews.tr(R.string.authorised_by) + ": " + method)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(host.activityViews.tr(R.string.remove_limitations),
+                (d, w) -> {
+                    removeAllLocalLimitations(method);
+                    showChildSettings(method);
+                })
+            .show();
     }
 
     void removeAllLocalLimitations(String method) {
@@ -260,7 +259,7 @@ final class ChildSettings {
         try {
             AppOpsManager a = (AppOpsManager) host.getSystemService(APP_OPS_SERVICE);
             int mode = a.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), host.getPackageName());
+                AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), host.getPackageName());
             return mode == AppOpsManager.MODE_ALLOWED;
         } catch (Exception e) {
             return false;
@@ -270,25 +269,26 @@ final class ChildSettings {
     boolean isAccessibilityEnabled() {
         try {
             String enabled = Settings.Secure.getString(
-                    host.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                host.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             return enabled != null
-                    && enabled.toLowerCase(Locale.US).contains(host.getPackageName().toLowerCase(Locale.US));
+                && enabled.toLowerCase(Locale.US).contains(host.getPackageName().toLowerCase(Locale.US));
         } catch (Exception e) {
             return false;
         }
     }
 
-    // BACKLOG: Re-visit remote multi-parent removal authorization, supervisor handshake, and offline challenge recovery.
+    // BACKLOG: Re-visit remote multi-parent removal authorization, supervisor handshake, and offline
+    // challenge recovery.
 
     void confirmRemoveApp(String method) {
         AlertDialog dlg =
-                new AlertDialog.Builder(host)
-                        .setTitle("Reset child settings?")
-                        .setMessage(
-                                "Are you sure you want to reset all Parental-Link supervision and settings on this tablet?\n\nThis will clear local restrictions and return to the first-time setup.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Reset in 3", null)
-                        .create();
+            new AlertDialog.Builder(host)
+                .setTitle("Reset child settings?")
+                .setMessage(
+                    "Are you sure you want to reset all Parental-Link supervision and settings on this tablet?\n\nThis will clear local restrictions and return to the first-time setup.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset in 3", null)
+                .create();
         dlg.setOnShowListener(di -> {
             Button b = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
             b.setEnabled(false);
@@ -320,12 +320,13 @@ final class ChildSettings {
 
     void requestChildRemoval(String method) {
         SharedPreferences p = host.getSharedPreferences("p", 0);
-        p.edit().putBoolean("childRemovalRequested", true)
-                .putString("childRemovalMethod", method)
-                .putLong("childRemovalRequestedAt", System.currentTimeMillis())
-                .apply();
+        p.edit()
+            .putBoolean("childRemovalRequested", true)
+            .putString("childRemovalMethod", method)
+            .putLong("childRemovalRequestedAt", System.currentTimeMillis())
+            .apply();
         host.addLog("Security", "Warning", "Child requested removal of Parental-Link settings",
-                "Authorised by: " + method);
+            "Authorised by: " + method);
         showChildRemovalPending(method);
     }
 
@@ -333,12 +334,12 @@ final class ChildSettings {
         host.activityViews.base(host.activityViews.tr(R.string.removal_requested));
         host.currentScreen = "child_removal_pending";
         host.root.addView(
-                host.activityViews.tv(host.activityViews.tr(R.string.parent_informed_next_connection), 16));
+            host.activityViews.tv(host.activityViews.tr(R.string.parent_informed_next_connection), 16));
         host.root.addView(
-                host.activityViews.tv(host.activityViews.tr(R.string.authorised_by) + ": " + method, 14));
+            host.activityViews.tv(host.activityViews.tr(R.string.authorised_by) + ": " + method, 14));
         host.root.addView(host.activityViews.tv(
-                "Keep this tablet on the same Wi-Fi until the parent confirms removal. If the parent is not available, you can remove local settings manually below.",
-                14));
+            "Keep this tablet on the same Wi-Fi until the parent confirms removal. If the parent is not available, you can remove local settings manually below.",
+            14));
         Button check = host.activityViews.btn(host.activityViews.tr(R.string.check_again));
         Button force = host.activityViews.btn(host.activityViews.tr(R.string.remove_local_settings_now));
         Button back = host.activityViews.btn(host.activityViews.tr(R.string.back));
@@ -367,7 +368,7 @@ final class ChildSettings {
                 DatagramSocket ds = new DatagramSocket();
                 ds.setBroadcast(true);
                 DatagramPacket dp = new DatagramPacket(
-                        data, data.length, InetAddress.getByName("255.255.255.255"), DISCOVERY_PORT);
+                    data, data.length, InetAddress.getByName("255.255.255.255"), DISCOVERY_PORT);
                 ds.send(dp);
                 ds.close();
             } catch (Exception ignored) {

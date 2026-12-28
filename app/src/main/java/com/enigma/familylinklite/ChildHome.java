@@ -1,4 +1,5 @@
 package com.enigma.familylinklite;
+import static com.enigma.familylinklite.MainActivity.*;
 
 import android.app.*;
 import android.content.*;
@@ -9,6 +10,7 @@ import android.os.*;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.enigma.familylinklite.services.ChildServerService;
 import com.enigma.familylinklite.ui.UiFactory;
@@ -25,8 +27,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class ChildHome {
     private final MainActivity host;
@@ -93,8 +93,8 @@ final class ChildHome {
 
     void changePairingMode() {
         try {
-            String id = host.getSharedPreferences("p", 0).getString(
-                    "localDeviceId", UUID.randomUUID().toString());
+            String id =
+                host.getSharedPreferences("p", 0).getString("localDeviceId", UUID.randomUUID().toString());
             host.getSharedPreferences("p", 0).edit().clear().putString("localDeviceId", id).apply();
             host.toast("Choose parent or child mode");
             host.showStart();
@@ -108,9 +108,9 @@ final class ChildHome {
         host.currentScreen = "child_removal_authorisation";
         SharedPreferences p = host.getSharedPreferences("p", 0);
         host.root.addView(host.activityViews.tv(
-                "A parent requested to remove this device from Parental-Link monitoring.", 17));
+            "A parent requested to remove this device from Parental-Link monitoring.", 17));
         host.root.addView(host.activityViews.tv(
-                "Authorise this only if you intend to stop monitoring on this child device.", 14));
+            "Authorise this only if you intend to stop monitoring on this child device.", 14));
         String reason = p.getString("childRemovalReason", "parent request");
         host.root.addView(host.activityViews.tv("Request: " + reason, 13));
         EditText pass = host.activityViews.oneLine("Master password / parent password");
@@ -121,8 +121,7 @@ final class ChildHome {
         host.root.addView(approve);
         host.root.addView(deny);
         approve.setOnClickListener(removalClick -> {
-            String saved = host.getSharedPreferences("p", 0).getString(
-                    "masterPassword", host.getSharedPreferences("p", 0).getString("parentPassword", ""));
+            String saved = Credentials.pin(host.getSharedPreferences("p", 0));
             String entered = pass.getText().toString();
             if (saved.length() > 0 && !saved.equals(entered)) {
                 host.toast("Wrong password");
@@ -132,10 +131,10 @@ final class ChildHome {
         });
         deny.setOnClickListener(removalDenyClick -> {
             host.getSharedPreferences("p", 0)
-                    .edit()
-                    .putBoolean("childRemovalPending", false)
-                    .putString("childRemovalReason", "")
-                    .apply();
+                .edit()
+                .putBoolean("childRemovalPending", false)
+                .putString("childRemovalReason", "")
+                .apply();
             host.toast("Monitoring kept");
             showChild();
         });
@@ -144,14 +143,14 @@ final class ChildHome {
     void authoriseChildRemovalNow() {
         try {
             String id = host.getSharedPreferences("p", 0).getString(
-                    "localDeviceId", java.util.UUID.randomUUID().toString());
+                "localDeviceId", java.util.UUID.randomUUID().toString());
             host.getSharedPreferences("rules", 0).edit().clear().apply();
             host.getSharedPreferences("p", 0)
-                    .edit()
-                    .clear()
-                    .putString("localDeviceId", id)
-                    .putString("role", "child")
-                    .apply();
+                .edit()
+                .clear()
+                .putString("localDeviceId", id)
+                .putString("role", "child")
+                .apply();
             host.toast("Parental-Link monitoring removed");
             host.addLog("Child authorised parental link removal");
             showChild();
@@ -163,7 +162,7 @@ final class ChildHome {
     void showChild() {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         if (p.getBoolean("setupCompleted", false)
-                || (p.getBoolean("childConnected", false) && !p.getBoolean("childRemovalPending", false))) {
+            || (p.getBoolean("childConnected", false) && !p.getBoolean("childRemovalPending", false))) {
             host.startActivity(new Intent(host, ChildLauncherActivity.class));
             host.finish();
             return;
@@ -184,40 +183,39 @@ final class ChildHome {
         startChildService();
         ensureChildKeepAliveAccess();
         boolean connected = p.getBoolean("childConnected", false) || p.getBoolean("childLinked", false)
-                || p.getBoolean("childRemovalPending", false);
+            || p.getBoolean("childRemovalPending", false);
         if (!connected && !p.getBoolean("setupCompleted", false)) {
             SetupWizard.renderStepHeader(host, host.root, 1, "Scan & Connect");
         }
         ChildHomeScreen.PairViews pv = ChildHomeScreen.render(host, host.root, connected,
-                host.childPairingDetailsVisible, p.getString("parentName", "Parent Control"),
-                host.childPermissions.childLocalPermissionsOk(),
-                v
-                -> startChildService(),
-                v
-                -> host.childSettings.showChildSettingsGate(),
-                v
-                -> {
-                    host.childPairingDetailsVisible = !host.childPairingDetailsVisible;
-                    showChild();
-                },
-                v
-                -> host.startActivity(
-                        new Intent(host, com.enigma.familylinklite.audio.ChildAudioMessageActivity.class)),
-                v
-                -> host.startActivity(
-                        new Intent(host, com.enigma.familylinklite.chat.ChildChatActivity.class)),
-                p.getString("lastParentChat", "").length() > 0,
-                v
-                -> showChildAskParentScreen(),
-                v
-                -> host.deviceSettings.showLanguageScreen(false),
-                v
-                -> host.diagnostics.showTroubleshootingScreen(),
-                p.getBoolean("setupCompleted", false) ? v
-                -> host.menuScreens.showUserMenu()
-                                                      : null,
-                host.deviceHub.deviceIconEmoji(p.getString("childIcon", "\uD83D\uDCFA")),
-                v -> showChildIconPicker());
+            host.childPairingDetailsVisible, p.getString("parentName", "Parent Control"),
+            host.childPermissions.childLocalPermissionsOk(),
+            v
+            -> startChildService(),
+            v
+            -> host.childSettings.showChildSettingsGate(),
+            v
+            -> {
+                host.childPairingDetailsVisible = !host.childPairingDetailsVisible;
+                showChild();
+            },
+            v
+            -> host.startActivity(
+                new Intent(host, com.enigma.familylinklite.audio.ChildAudioMessageActivity.class)),
+            v
+            -> host.startActivity(new Intent(host, com.enigma.familylinklite.chat.ChildChatActivity.class)),
+            p.getString("lastParentChat", "").length() > 0,
+            v
+            -> showChildAskParentScreen(),
+            v
+            -> host.deviceSettings.showLanguageScreen(false),
+            v
+            -> host.diagnostics.showTroubleshootingScreen(),
+            p.getBoolean("setupCompleted", false) ? v
+            -> host.menuScreens.showUserMenu()
+                                                  : null,
+            host.deviceHub.deviceIconEmoji(p.getString("childIcon", "\uD83D\uDCFA")),
+            v -> showChildIconPicker());
         host.childPairCodeView = pv.code;
         host.childCountdownView = pv.countdown;
         host.childQrView = pv.qr;
@@ -285,11 +283,10 @@ final class ChildHome {
         row.addView(launcher, new LinearLayout.LayoutParams(0, UiFactory.dp(host, 46), 1));
         row.addView(language, new LinearLayout.LayoutParams(0, UiFactory.dp(host, 46), 1));
         row.addView(theme, new LinearLayout.LayoutParams(0, UiFactory.dp(host, 46), 1));
-        LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(host.getResources().getConfiguration().screenWidthDp >= 600
-                                ? UiFactory.dp(host, 420)
-                                : ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            host.getResources().getConfiguration().screenWidthDp >= 600 ? UiFactory.dp(host, 420)
+                                                                        : ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         host.root.addView(row, lp);
         launcher.setOnClickListener(v -> host.startActivity(new Intent(host, ChildLauncherActivity.class)));
@@ -299,42 +296,42 @@ final class ChildHome {
 
     void promptParentRelink() {
         SharedPreferences p = host.getSharedPreferences("p", 0);
-        String saved = p.getString("parentPassword", "");
+        String saved = Credentials.pin(p);
         if (saved.length() == 0) {
-            host.toast("Set a parent master password before using recovery");
+            host.toast("Set a parent child settings PIN before using recovery");
             return;
         }
-        EditText input = host.activityViews.oneLine("Parent master password");
+        EditText input = host.activityViews.oneLine("Parent child settings PIN");
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(host)
-                .setTitle("Re-link parent")
-                .setMessage(
-                        "This authorises one new parent installation for 10 minutes. The child keeps its local restrictions and app settings.")
-                .setView(input)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Open re-link",
-                        (d, w) -> {
-                            if (!saved.equals(input.getText().toString().trim())) {
-                                host.toast("Wrong password");
-                                return;
-                            }
-                            p.edit().putLong("parentRelinkUntil",
-                                            System.currentTimeMillis() + 10L * 60L * 1000L)
-                                    .putLong("parentRelinkOpenedAt", System.currentTimeMillis())
-                                    .apply();
-                            host.childPairingDetailsVisible = true;
-                            host.toast(
-                                    "Re-link is open for 10 minutes. Scan the pairing QR from the reset parent app.");
-                            showChild();
-                        })
-                .show();
+            .setTitle("Re-link parent")
+            .setMessage(
+                "This authorises one new parent installation for 10 minutes. The child keeps its local restrictions and app settings.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open re-link",
+                (d, w) -> {
+                    if (!saved.equals(input.getText().toString().trim())) {
+                        host.toast("Wrong password");
+                        return;
+                    }
+                    p.edit()
+                        .putLong("parentRelinkUntil", System.currentTimeMillis() + 10L * 60L * 1000L)
+                        .putLong("parentRelinkOpenedAt", System.currentTimeMillis())
+                        .apply();
+                    host.childPairingDetailsVisible = true;
+                    host.toast(
+                        "Re-link is open for 10 minutes. Scan the pairing QR from the reset parent app.");
+                    showChild();
+                })
+            .show();
     }
 
     void showChildThemeScreen() {
         host.activityViews.base("Theme");
         host.currentScreen = "child_theme";
-        host.root.addView(UiFactory.mutedText(
-                host, "Theme follows the device by default. You can override it here.", 14));
+        host.root.addView(
+            UiFactory.mutedText(host, "Theme follows the device by default. You can override it here.", 14));
         host.root.addView(host.menuScreens.themeModeRow());
         Button back = host.activityViews.btn("Back");
         host.root.addView(back);
@@ -349,7 +346,7 @@ final class ChildHome {
             long elapsed = Math.max(0, System.currentTimeMillis() - epoch) % CryptoUtils.PAIR_CODE_WINDOW_MS;
             int remaining = (int) Math.max(1, (CryptoUtils.PAIR_CODE_WINDOW_MS - elapsed) / 1000L);
             String formattedCode =
-                    code.length() == 6 ? (code.substring(0, 3) + "  " + code.substring(3)) : code;
+                code.length() == 6 ? (code.substring(0, 3) + "  " + code.substring(3)) : code;
             if (host.childPairCodeView != null)
                 host.childPairCodeView.setText(formattedCode);
             int mins = remaining / 60;
@@ -357,14 +354,14 @@ final class ChildHome {
             String timeText = String.format(java.util.Locale.US, "%d:%02d", mins, secs);
             if (host.childCountdownView != null)
                 host.childCountdownView.setText(
-                        "IP: " + host.networkTools.getIp() + " \u2022 Code refreshes in " + timeText);
+                    "IP: " + host.networkTools.getIp() + " \u2022 Code refreshes in " + timeText);
             if (host.childPairExpiryView != null) {
                 host.childPairExpiryView.setProgress(remaining);
                 if (Build.VERSION.SDK_INT >= 21) {
                     int c = remaining > 120 ? UiFactory.green()
                                             : (remaining > 45 ? Color.rgb(245, 180, 40) : UiFactory.red());
                     host.childPairExpiryView.setProgressTintList(
-                            android.content.res.ColorStateList.valueOf(c));
+                        android.content.res.ColorStateList.valueOf(c));
                 }
             }
             if (host.childQrView != null) {

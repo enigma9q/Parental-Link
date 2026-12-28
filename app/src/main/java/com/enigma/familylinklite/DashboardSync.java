@@ -1,5 +1,7 @@
 package com.enigma.familylinklite;
 
+import static com.enigma.familylinklite.MainActivity.*;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -22,8 +24,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class DashboardSync {
     private final MainActivity host;
@@ -61,23 +61,23 @@ final class DashboardSync {
             return;
         }
         host.parentCommands.cmdWithCallback("usage", "today",
-                resp
-                -> {
-                    host.childDiscovery.clearConnectionSearch();
-                    TextView dummy = host.activityViews.tv("", 1);
-                    host.appRestrictions.updateUsageViews(resp, dummy, null);
-                    rememberUsageRows(resp);
-                    refreshRemoteLockState(resp);
-                    host.parentChat.refreshQuickMessageStatusQuiet();
-                    if (redraw && "dashboard".equals(host.currentScreen))
-                        host.parentDashboard.showJavaDashboardPrototype();
-                },
-                err -> {
-                    host.childDiscovery.searchForChildOnNetwork("Saved IP did not answer", redraw);
-                    host.out(err);
-                    if (redraw && "dashboard".equals(host.currentScreen))
-                        host.parentDashboard.showJavaDashboardPrototype();
-                });
+            resp
+            -> {
+                host.childDiscovery.clearConnectionSearch();
+                TextView dummy = host.activityViews.tv("", 1);
+                host.appRestrictions.updateUsageViews(resp, dummy, null);
+                rememberUsageRows(resp);
+                refreshRemoteLockState(resp);
+                host.parentChat.refreshQuickMessageStatusQuiet();
+                if (redraw && "dashboard".equals(host.currentScreen))
+                    host.parentDashboard.showJavaDashboardPrototype();
+            },
+            err -> {
+                host.childDiscovery.searchForChildOnNetwork("Saved IP did not answer", redraw);
+                host.out(err);
+                if (redraw && "dashboard".equals(host.currentScreen))
+                    host.parentDashboard.showJavaDashboardPrototype();
+            });
     }
 
     long heartbeatDelayMs() {
@@ -106,31 +106,31 @@ final class DashboardSync {
             return;
         }
         host.parentCommands.cmdWithCallback("hello", "",
-                resp
-                -> {
-                    host.childDiscovery.clearConnectionSearch();
-                    host.heartbeatFailCount = 0;
-                    host.heartbeatFailStart = 0;
-                    host.heartbeatLastLogAt = 0;
-                    updateStatusFromHello(resp);
-                    host.parentChat.refreshQuickMessageStatusQuiet();
-                },
-                err -> {
-                    host.childDiscovery.searchForChildOnNetwork("Heartbeat could not reach child", false);
-                    long now = System.currentTimeMillis();
-                    host.heartbeatFailCount++;
-                    if (host.heartbeatFailStart == 0)
-                        host.heartbeatFailStart = now;
-                    long delay = heartbeatDelayMs();
-                    if (host.heartbeatFailCount <= 2 || now - host.heartbeatLastLogAt >= delay) {
-                        host.heartbeatLastLogAt = now;
-                        java.text.SimpleDateFormat fmt =
-                                new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US);
-                        host.addLog("Connection", "Error", "Heartbeat failed",
-                                "Failed from " + fmt.format(new java.util.Date(host.heartbeatFailStart))
-                                        + " to " + fmt.format(new java.util.Date(now)) + ": " + err);
-                    }
-                });
+            resp
+            -> {
+                host.childDiscovery.clearConnectionSearch();
+                host.heartbeatFailCount = 0;
+                host.heartbeatFailStart = 0;
+                host.heartbeatLastLogAt = 0;
+                updateStatusFromHello(resp);
+                host.parentChat.refreshQuickMessageStatusQuiet();
+            },
+            err -> {
+                host.childDiscovery.searchForChildOnNetwork("Heartbeat could not reach child", false);
+                long now = System.currentTimeMillis();
+                host.heartbeatFailCount++;
+                if (host.heartbeatFailStart == 0)
+                    host.heartbeatFailStart = now;
+                long delay = heartbeatDelayMs();
+                if (host.heartbeatFailCount <= 2 || now - host.heartbeatLastLogAt >= delay) {
+                    host.heartbeatLastLogAt = now;
+                    java.text.SimpleDateFormat fmt =
+                        new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US);
+                    host.addLog("Connection", "Error", "Heartbeat failed",
+                        "Failed from " + fmt.format(new java.util.Date(host.heartbeatFailStart)) + " to "
+                            + fmt.format(new java.util.Date(now)) + ": " + err);
+                }
+            });
     }
 
     void updateStatusFromHello(String resp) {
@@ -165,10 +165,10 @@ final class DashboardSync {
                 } else if (line.startsWith("CURRENT_APP:")) {
                     String app = line.substring(12).trim();
                     ed.putString("lastCurrentApp", app)
-                            .putString("lastCurrentPackage", currentAppPackage(app));
+                        .putString("lastCurrentPackage", currentAppPackage(app));
                 } else if (line.startsWith("ASK_PARENT_REQUESTED:"))
                     ed.putBoolean(
-                            "childUnlockRequestPending", Boolean.parseBoolean(line.substring(21).trim()));
+                        "childUnlockRequestPending", Boolean.parseBoolean(line.substring(21).trim()));
                 else if (line.startsWith("ASK_PARENT_REASON:"))
                     ed.putString("childUnlockRequestReason", line.substring(18).trim());
                 else if (line.startsWith("ASK_PARENT_AT:")) {
@@ -183,19 +183,14 @@ final class DashboardSync {
             applyRemoteLockState(resp, ed);
             host.liveStatusThisRun = true;
             ed.putLong("lastStatusMs", System.currentTimeMillis())
-                    .putBoolean("pairingMismatch", false)
-                    .remove("pairingMismatchMessage")
-                    .apply();
+                .putBoolean("pairingMismatch", false)
+                .remove("pairingMismatchMessage")
+                .apply();
             if (reportedP2Fp.length() > 0) {
-                String regFp =
-                        host.getSharedPreferences("p", 0).getString("registeredSecondParentFingerprint", "");
                 ChildDevice act = DeviceStore.getActiveDevice(host);
                 if (act != null) {
                     act.secondParentFingerprint = reportedP2Fp;
-                    if (regFp.length() > 0 && regFp.equals(reportedP2Fp)) {
-                        act.hasRogueParentDetected = false;
-                        act.rogueParentFingerprint = "";
-                    } else {
+                    if (!DeviceStore.trusted(host.getSharedPreferences("p", 0), act.id, reportedP2Fp)) {
                         act.hasRogueParentDetected = true;
                         act.rogueParentFingerprint = reportedP2Fp;
                         showRogueParentNotification(act.nickname, reportedP2Fp);
@@ -216,7 +211,7 @@ final class DashboardSync {
             String ch = "security_alerts_v1";
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel c = new NotificationChannel(
-                        ch, "Parental-Link Security Alerts", NotificationManager.IMPORTANCE_HIGH);
+                    ch, "Parental-Link Security Alerts", NotificationManager.IMPORTANCE_HIGH);
                 c.setDescription("Unauthorized parent access alerts");
                 c.enableVibration(true);
                 nm.createNotificationChannel(c);
@@ -224,20 +219,19 @@ final class DashboardSync {
             Intent open = new Intent(host, MainActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent pi = PendingIntent.getActivity(
-                    host, 901, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                host, 901, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(host, ch)
                                                                  : new Notification.Builder(host);
             b.setContentTitle("🚨 Unauthorized Parent Detected")
-                    .setContentText(
-                            "Unknown parent device sent commands to " + deviceName + ". Tap to re-instate.")
-                    .setStyle(new Notification.BigTextStyle().bigText(
-                            "An unknown parent device (fingerprint: " + fingerprint + ") sent commands to '"
-                            + deviceName
-                            + "'. Re-instate this device by removing and re-pairing to generate fresh security keys."))
-                    .setSmallIcon(R.drawable.ic_notification_link)
-                    .setContentIntent(pi)
-                    .setOngoing(true)
-                    .setPriority(Notification.PRIORITY_MAX);
+                .setContentText(
+                    "Unknown parent device sent commands to " + deviceName + ". Tap to re-instate.")
+                .setStyle(new Notification.BigTextStyle().bigText("An unknown parent device (fingerprint: "
+                    + fingerprint + ") sent commands to '" + deviceName
+                    + "'. Re-instate this device by removing and re-pairing to generate fresh security keys."))
+                .setSmallIcon(R.drawable.ic_notification_link)
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .setPriority(Notification.PRIORITY_MAX);
             nm.notify(901, b.build());
         } catch (Exception ignored) {
         }
@@ -262,40 +256,40 @@ final class DashboardSync {
 
     void prototypeAllowRequest() {
         host.parentCommands.cmdWithCallback("enable_use", "prototype_request",
-                resp
-                -> {
-                    host.parentDashboard.clearUnlockRequestLocal();
-                    setLocalLockState(false);
-                    setLocalTimeoutState(false);
-                    host.toast("Device enabled");
-                    host.parentDashboard.showJavaDashboardPrototype();
-                },
-                err -> {
-                    host.toast("Enable failed");
-                    host.out(err);
-                });
+            resp
+            -> {
+                host.parentDashboard.clearUnlockRequestLocal();
+                setLocalLockState(false);
+                setLocalTimeoutState(false);
+                host.toast("Device enabled");
+                host.parentDashboard.showJavaDashboardPrototype();
+            },
+            err -> {
+                host.toast("Enable failed");
+                host.out(err);
+            });
     }
 
     void prototypeSnoozeRequest() {
         host.parentCommands.cmdWithCallback("snooze_ask_parent", "15",
-                resp
-                -> {
-                    host.parentDashboard.clearUnlockRequestLocal();
-                    host.toast("Snoozed");
-                    host.parentDashboard.showJavaDashboardPrototype();
-                },
-                err -> {
-                    host.toast("Snooze failed");
-                    host.out(err);
-                });
+            resp
+            -> {
+                host.parentDashboard.clearUnlockRequestLocal();
+                host.toast("Snoozed");
+                host.parentDashboard.showJavaDashboardPrototype();
+            },
+            err -> {
+                host.toast("Snooze failed");
+                host.out(err);
+            });
     }
 
     void ignoreSecurityAttention() {
         host.getSharedPreferences("p", 0)
-                .edit()
-                .putLong("securityAttentionIgnoredUntil",
-                        System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)
-                .apply();
+            .edit()
+            .putLong(
+                "securityAttentionIgnoredUntil", System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)
+            .apply();
         host.toast("Security attention hidden for 1 week");
         host.parentDashboard.showJavaDashboardPrototype();
     }
@@ -333,8 +327,8 @@ final class DashboardSync {
         } catch (Exception ignored) {
         }
         if ("YouTube".equalsIgnoreCase(app) || "youtube".equalsIgnoreCase(app)) {
-            icon.setImageResource(host.getResources().getIdentifier(
-                    "mock_youtube_icon", "drawable", host.getPackageName()));
+            icon.setImageResource(
+                host.getResources().getIdentifier("mock_youtube_icon", "drawable", host.getPackageName()));
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             return icon;
         }
@@ -373,15 +367,15 @@ final class DashboardSync {
             boolean timeout = active && "timeout".equals(mode);
             boolean disabled = active && !timeout;
             ed.putBoolean("parentTimeoutActive", timeout)
-                    .putBoolean("parentChildDisabled", disabled)
-                    .putString("childLockMode", mode)
-                    .putLong("childLockUntil", until);
+                .putBoolean("parentChildDisabled", disabled)
+                .putString("childLockMode", mode)
+                .putLong("childLockUntil", until);
             if (oldTimeout && !timeout)
                 host.addLog("Activity", "Info", "Child tablet left timeout",
-                        "Child reported timeout is no longer active");
+                    "Child reported timeout is no longer active");
             if (oldDisabled && !disabled)
                 host.addLog("Activity", "Info", "Child tablet unblocked",
-                        "Child reported device block is no longer active");
+                    "Child reported device block is no longer active");
         } catch (Exception e) {
             host.addLog("Connection", "Warning", "Lock state parse failed", e.getMessage());
         }

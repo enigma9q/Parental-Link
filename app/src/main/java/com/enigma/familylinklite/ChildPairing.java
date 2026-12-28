@@ -1,4 +1,5 @@
 package com.enigma.familylinklite;
+import static com.enigma.familylinklite.MainActivity.*;
 
 import android.Manifest;
 import android.app.*;
@@ -13,7 +14,9 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
+import com.enigma.familylinklite.network.CommandClient;
 import com.enigma.familylinklite.network.PairingClient;
+import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.storage.DeviceStore;
 import com.enigma.familylinklite.storage.SavedConnection;
 import com.enigma.familylinklite.ui.UiFactory;
@@ -29,8 +32,6 @@ import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
 
-import static com.enigma.familylinklite.MainActivity.*;
-
 final class ChildPairing {
     private final MainActivity host;
 
@@ -43,13 +44,17 @@ final class ChildPairing {
     }
 
     void showParentConnection(String prefill, String ipPrefill) {
+        if (host.parentEnrollment.secondary()) {
+            host.parentEnrollment.join();
+            return;
+        }
         host.activityViews.base("Pair child device");
         host.currentScreen = "pair_parent";
         host.getSharedPreferences("p", 0)
-                .edit()
-                .remove("pairBroadcasts")
-                .remove("lastPairBroadcastIp")
-                .apply();
+            .edit()
+            .remove("pairBroadcasts")
+            .remove("lastPairBroadcastIp")
+            .apply();
         host.liveDiscoveredChildren.clear();
         host.childDiscovery.startDiscoveryListener();
         host.childDiscovery.requestChildDiscovery();
@@ -60,10 +65,10 @@ final class ChildPairing {
 
         LinearLayout scanBanner = new LinearLayout(host);
         scanBanner.setOrientation(LinearLayout.VERTICAL);
-        scanBanner.setPadding(UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14),
-                UiFactory.dp(host, 12));
+        scanBanner.setPadding(
+            UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14), UiFactory.dp(host, 12));
         scanBanner.setBackground(
-                UiFactory.actionShape(host, UiFactory.panel(host), 14, UiFactory.border(host)));
+            UiFactory.actionShape(host, UiFactory.panel(host), 14, UiFactory.border(host)));
 
         LinearLayout scanHeader = new LinearLayout(host);
         scanHeader.setOrientation(LinearLayout.HORIZONTAL);
@@ -74,27 +79,27 @@ final class ChildPairing {
         host.pairSearchStatus.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         host.pairSearchStatus.setPadding(0, 0, 0, 0);
         scanHeader.addView(scanIcon);
-        scanHeader.addView(host.pairSearchStatus,
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        scanHeader.addView(
+            host.pairSearchStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         scanBanner.addView(scanHeader);
 
         android.widget.ProgressBar scanProgress =
-                new android.widget.ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
+            new android.widget.ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
         scanProgress.setIndeterminate(true);
         scanBanner.addView(scanProgress,
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 6)));
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 6)));
         scanBanner.addView(UiFactory.mutedText(host,
-                "Make sure the child tablet is turned on and showing the pairing screen on the same Wi-Fi network.",
-                12));
+            "Make sure the child tablet is turned on and showing the pairing screen on the same Wi-Fi network.",
+            12));
         host.root.addView(scanBanner,
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         host.pairCodeAlertNotice = host.activityViews.tv("", 13);
         host.pairCodeAlertNotice.setTextColor(Color.rgb(220, 130, 20));
         host.pairCodeAlertNotice.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         host.pairCodeAlertNotice.setPadding(
-                UiFactory.dp(host, 6), UiFactory.dp(host, 4), UiFactory.dp(host, 6), UiFactory.dp(host, 4));
+            UiFactory.dp(host, 6), UiFactory.dp(host, 4), UiFactory.dp(host, 6), UiFactory.dp(host, 4));
         host.pairCodeAlertNotice.setVisibility(View.GONE);
         host.root.addView(host.pairCodeAlertNotice);
 
@@ -110,17 +115,17 @@ final class ChildPairing {
 
         LinearLayout qrCard = new LinearLayout(host);
         qrCard.setOrientation(LinearLayout.VERTICAL);
-        qrCard.setPadding(UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14),
-                UiFactory.dp(host, 12));
+        qrCard.setPadding(
+            UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14), UiFactory.dp(host, 12));
         qrCard.setBackground(UiFactory.actionShape(host, UiFactory.panel(host), 14, UiFactory.border(host)));
 
         Button scan = UiFactory.primaryButton(host, "\uD83D\uDCF7 Scan Child QR Code");
         scan.setOnClickListener(v -> host.childSettings.startQrScanSafely());
-        qrCard.addView(scan,
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 48)));
+        qrCard.addView(
+            scan, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 48)));
 
         TextView qrHint = UiFactory.mutedText(
-                host, "Instantly pair by scanning the QR code shown on the child tablet pairing screen.", 12);
+            host, "Instantly pair by scanning the QR code shown on the child tablet pairing screen.", 12);
         qrHint.setPadding(0, UiFactory.dp(host, 6), 0, 0);
         qrCard.addView(qrHint);
         host.root.addView(qrCard);
@@ -154,25 +159,24 @@ final class ChildPairing {
 
         if (host.pairSearchStatus != null) {
             host.pairSearchStatus.setText(active.isEmpty()
-                            ? "Searching local Wi-Fi for child devices..."
-                            : (active.size() + " child device" + (active.size() > 1 ? "s" : "")
-                                      + " ready to pair"));
+                    ? "Searching local Wi-Fi for child devices..."
+                    : (active.size() + " child device" + (active.size() > 1 ? "s" : "") + " ready to pair"));
         }
 
         if (active.isEmpty()) {
             LinearLayout emptyBox = new LinearLayout(host);
             emptyBox.setOrientation(LinearLayout.VERTICAL);
             emptyBox.setPadding(UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14),
-                    UiFactory.dp(host, 12));
+                UiFactory.dp(host, 12));
             emptyBox.setBackground(
-                    UiFactory.actionShape(host, UiFactory.panel(host), 12, UiFactory.border(host)));
+                UiFactory.actionShape(host, UiFactory.panel(host), 12, UiFactory.border(host)));
             TextView searchNote = host.activityViews.tv("No child broadcasts detected yet.", 14);
             searchNote.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             searchNote.setPadding(0, 0, 0, UiFactory.dp(host, 4));
             emptyBox.addView(searchNote);
             emptyBox.addView(UiFactory.mutedText(host,
-                    "\u2022 Open Parental-Link on the child tablet\n\u2022 Ensure the tablet is on the 'Pair this device' screen\n\u2022 Make sure both devices are on the same Wi-Fi\n\u2022 Or tap 'Scan Child QR Code' below",
-                    12));
+                "\u2022 Open Parental-Link on the child tablet\n\u2022 Ensure the tablet is on the 'Pair this device' screen\n\u2022 Make sure both devices are on the same Wi-Fi\n\u2022 Or tap 'Scan Child QR Code' below",
+                12));
             host.pairDiscoveredContainer.addView(emptyBox);
             return;
         }
@@ -182,37 +186,37 @@ final class ChildPairing {
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(UiFactory.dp(host, 12), UiFactory.dp(host, 10), UiFactory.dp(host, 12),
-                    UiFactory.dp(host, 10));
+                UiFactory.dp(host, 10));
             item.setBackground(
-                    UiFactory.actionShape(host, UiFactory.panel(host), 14, UiFactory.border(host)));
+                UiFactory.actionShape(host, UiFactory.panel(host), 14, UiFactory.border(host)));
 
             TextView avatar = host.activityViews.tv("\uD83D\uDCF1", 24);
             avatar.setGravity(Gravity.CENTER);
             avatar.setBackground(
-                    UiFactory.actionShape(host, UiFactory.panel2(host), 12, UiFactory.border(host)));
+                UiFactory.actionShape(host, UiFactory.panel2(host), 12, UiFactory.border(host)));
             item.addView(
-                    avatar, new LinearLayout.LayoutParams(UiFactory.dp(host, 46), UiFactory.dp(host, 46)));
+                avatar, new LinearLayout.LayoutParams(UiFactory.dp(host, 46), UiFactory.dp(host, 46)));
 
             LinearLayout textBox = new LinearLayout(host);
             textBox.setOrientation(LinearLayout.VERTICAL);
             textBox.setPadding(UiFactory.dp(host, 10), 0, UiFactory.dp(host, 10), 0);
 
             String formattedCode =
-                    d.code.length() == 6 ? (d.code.substring(0, 3) + "  " + d.code.substring(3)) : d.code;
+                d.code.length() == 6 ? (d.code.substring(0, 3) + "  " + d.code.substring(3)) : d.code;
             TextView nameView = host.activityViews.tv(d.name, 15);
             nameView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             nameView.setPadding(0, 0, 0, 0);
             textBox.addView(nameView);
 
             String metaText = "IP: " + d.ip + (d.version.length() > 0 ? " \u2022 v" + d.version : "")
-                    + " \u2022 Ready to pair";
+                + " \u2022 Ready to pair";
             TextView meta = UiFactory.mutedText(host, metaText, 12);
             meta.setPadding(0, UiFactory.dp(host, 2), 0, 0);
             textBox.addView(meta);
 
             boolean freshCode = now - d.codeUpdatedAtMs < 15000L;
             TextView codeBadge = host.activityViews.tv(
-                    "Code: " + formattedCode + (freshCode ? "  \u26A0 Code updated" : ""), 13);
+                "Code: " + formattedCode + (freshCode ? "  \u26A0 Code updated" : ""), 13);
             codeBadge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             codeBadge.setTextColor(freshCode ? Color.rgb(220, 130, 20) : UiFactory.blue());
             codeBadge.setPadding(0, UiFactory.dp(host, 2), 0, 0);
@@ -223,37 +227,30 @@ final class ChildPairing {
             Button connectBtn = UiFactory.primaryButton(host, "Connect");
             connectBtn.setPadding(UiFactory.dp(host, 14), 0, UiFactory.dp(host, 14), 0);
             item.addView(connectBtn,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 40)));
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 40)));
 
             View.OnClickListener click = v -> confirmDiscoveredChild(d.ip, d.name, d.code);
             item.setOnClickListener(click);
             connectBtn.setOnClickListener(click);
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 0, 0, UiFactory.dp(host, 8));
             host.pairDiscoveredContainer.addView(item, lp);
         }
     }
 
     void confirmDiscoveredChild(String ip, String name, String broadcastCode) {
-        String code = broadcastCode == null ? "" : broadcastCode.replaceAll("\\D", "");
-        String formattedCode = code.length() == 6 ? (code.substring(0, 3) + "  " + code.substring(3)) : code;
-        String message = "Connect to " + name + "\n\nIP Address: " + ip + "\nPairing Code: " + formattedCode
-                + "\n\nVerify that this code matches the code on the child tablet screen.";
+        EditText input = host.activityViews.oneLine("Six digits displayed on the child");
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(6)});
         new AlertDialog.Builder(host)
-                .setTitle("Pair with " + name)
-                .setMessage(message)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Connect",
-                        (d, w) -> {
-                            host.childIp = ip;
-                            pairWithChild(ip, code);
-                        })
-                .show();
+            .setTitle("Pair with " + name)
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Connect", (dialog, which) -> pairWithChild(ip, input.getText().toString()))
+            .show();
     }
-
     void schedulePeriodicPairSearch() {
         host.handler.postDelayed(() -> {
             if (!"pair_parent".equals(host.currentScreen))
@@ -267,9 +264,11 @@ final class ChildPairing {
     void handlePairQr(String data) {
         try {
             String raw = data == null ? "" : data.trim();
+            if (host.parentEnrollment.scan(raw))
+                return;
             Uri u = Uri.parse(raw);
             if ("family-link".equals(u.getScheme()) && "add-parent".equals(u.getHost())) {
-                host.parentEnrollment.handleAddParentInvite(u);
+                host.toast("Old invitations are disabled");
                 return;
             }
             String code = raw;
@@ -331,6 +330,10 @@ final class ChildPairing {
     }
 
     void pairWithChild(String ip, String code) {
+        if (host.parentEnrollment.secondary() || code == null || !code.matches("[0-9]{6}")) {
+            host.toast("Enter the code shown on the child");
+            return;
+        }
         if (ip == null)
             ip = "";
         if (code == null)
@@ -353,20 +356,20 @@ final class ChildPairing {
                     host.runOnUiThread(() -> handlePairingSuccess(targetIp, k, resp));
                 } else
                     host.runOnUiThread(
-                            () -> host.out(resp == null ? "No pairing response from child" : resp));
+                        () -> host.out(resp == null ? "No pairing response from child" : resp));
             }
             public void onFailure(Exception error) {
                 host.runOnUiThread(
-                        ()
-                                -> host.out("Could not reach " + targetIp
-                                        + ". Check both devices are on the same Wi-Fi, or use Scan QR if the child shows a different IP."));
+                    ()
+                        -> host.out("Could not reach " + targetIp
+                            + ". Check both devices are on the same Wi-Fi, or use Scan QR if the child shows a different IP."));
             }
         });
     }
 
     void handlePairingSuccess(String ip, String k, String resp) {
         try {
-            new SavedConnection(host).saveParentConnection(ip, k);
+            // Save the new child by its own ID, never overwrite the previously active device.
             host.childIp = ip;
             try {
                 host.key = Base64.getDecoder().decode(k);
@@ -375,11 +378,11 @@ final class ChildPairing {
             host.unlockedThisRun = true;
             savePairingResponse(ip, resp);
             host.getSharedPreferences("p", 0)
-                    .edit()
-                    .putBoolean("pairingMismatch", false)
-                    .remove("pairingMismatchReason")
-                    .putLong("lastStatusMs", System.currentTimeMillis())
-                    .apply();
+                .edit()
+                .putBoolean("pairingMismatch", false)
+                .remove("pairingMismatchReason")
+                .putLong("lastStatusMs", System.currentTimeMillis())
+                .apply();
             showMasterPasswordAfterPairing(ip, resp);
         } catch (Exception e) {
             host.toast("Pairing saved with errors");
@@ -401,15 +404,15 @@ final class ChildPairing {
             if (p.length > 7 && p[7].trim().length() > 0)
                 e.putString("childDeviceModel", p[7].trim());
             String internal =
-                    (p.length > 2 && p[2].length() > 0 ? p[2] : "child-" + UUID.randomUUID().toString());
+                (p.length > 2 && p[2].length() > 0 ? p[2] : "child-" + UUID.randomUUID().toString());
             e.putString("childInternalId", internal)
-                    .putString("childIdentityKey", internal + "@" + ip)
-                    .apply();
+                .putString("childIdentityKey", internal + "@" + ip)
+                .apply();
 
             ChildDevice d = new ChildDevice();
             d.id = internal;
             d.ip = ip;
-            d.parentKeyBase64 = host.getSharedPreferences("p", 0).getString("parentKey", "");
+            d.parentKeyBase64 = p[1];
             String model = p.length > 7 && p[7].trim().length() > 0 ? p[7].trim() : "";
             d.nickname = model.length() > 0 ? model : "Child tablet";
             d.icon = "\uD83D\uDCFA";
@@ -427,52 +430,53 @@ final class ChildPairing {
         host.currentScreen = "pair_master_password";
         SharedPreferences p = host.getSharedPreferences("p", 0);
         host.root.addView(host.activityViews.tv("Connected to child device", 20));
-        host.root.addView(UiFactory.mutedText(host,
-                "Name this device and set the parent master password. Keep one password for this parent; it applies to all child devices.",
-                14));
+        host.root.addView(UiFactory.mutedText(
+            host, "Set a separate PIN for settings on this child. Your parent PIN stays on this phone.", 14));
         EditText nick = host.activityViews.oneLine("Child name");
         String model = p.getString("childDeviceModel", "").trim();
         nick.setText(p.getString("childNickname", model.length() > 0 ? model : "Child tablet"));
         host.root.addView(nick);
         final String[] selectedIcon = {
-                host.deviceHub.deviceIconEmoji(p.getString("childIcon", "\uD83D\uDCFA"))};
+            host.deviceHub.deviceIconEmoji(p.getString("childIcon", "\uD83D\uDCFA"))};
         TextView iconButton = host.activityViews.tv(selectedIcon[0], 32);
         iconButton.setGravity(Gravity.CENTER);
         iconButton.setBackground(
-                UiFactory.actionShape(host, UiFactory.panel(host), 12, UiFactory.border(host)));
+            UiFactory.actionShape(host, UiFactory.panel(host), 12, UiFactory.border(host)));
         host.root.addView(
-                iconButton, new LinearLayout.LayoutParams(UiFactory.dp(host, 64), UiFactory.dp(host, 58)));
+            iconButton, new LinearLayout.LayoutParams(UiFactory.dp(host, 64), UiFactory.dp(host, 58)));
         iconButton.setOnClickListener(v -> host.deviceSettings.chooseDeviceIcon(selectedIcon[0], icon -> {
             selectedIcon[0] = icon;
             iconButton.setText(icon);
         }));
-        EditText pass = host.activityViews.oneLine("Master password (4-8 digits)");
-        pass.setInputType(InputType.TYPE_CLASS_NUMBER);
+        EditText local = host.activityViews.oneLine("Parent PIN for this phone (4-8 digits)");
+        local.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        if (Credentials.pin(p).isEmpty())
+            host.root.addView(local);
+        EditText pass = host.activityViews.oneLine("Child settings PIN (4-8 digits)");
+        pass.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pass.setFilters(new InputFilter[] {new InputFilter.LengthFilter(8)});
-        pass.setText(host.parentLock.parentMasterPassword());
+
         host.root.addView(pass);
         host.parentLock.addNumericPad(pass, 8, true);
         host.root.addView(
-                UiFactory.mutedText(host, "Child address: " + ip + "\nEncrypted pairing is active.", 14));
+            UiFactory.mutedText(host, "Child address: " + ip + "\nEncrypted pairing is active.", 14));
         Button save = host.activityViews.btn("Done - app lock");
         host.root.addView(save);
         save.setOnClickListener(v -> {
             String pw = pass.getText().toString().trim();
-            if (pw.length() < 4 || pw.length() > 8) {
-                host.toast("Use 4 to 8 digits for the master password");
+            String localPin = Credentials.pin(p);
+            if (localPin.isEmpty())
+                localPin = local.getText().toString();
+            if (!localPin.matches("[0-9]{4,8}") || !pw.matches("[0-9]{4,8}") || pw.equals(localPin)) {
+                host.toast("Use different 4-8 digit parent and child PINs");
                 return;
             }
+            Credentials.savePin(p, localPin);
             String name = nick.getText().toString().trim();
             if (name.length() == 0)
                 name = model.length() > 0 ? model : "Child tablet";
             String iconName = selectedIcon[0];
-            p.edit().putString("childNickname", name)
-                    .putString("childIcon", iconName)
-                    .putString("parentPassword", pw)
-                    .putString("masterPassword", pw)
-                    .putBoolean("masterPasswordSet", true)
-                    .remove("appPin")
-                    .apply();
+            p.edit().putString("childNickname", name).putString("childIcon", iconName).apply();
             ChildDevice active = DeviceStore.getActiveDevice(host);
             if (active != null) {
                 active.nickname = name;
@@ -480,25 +484,21 @@ final class ChildPairing {
                 DeviceStore.saveOrUpdateDevice(host, active);
             }
             host.parentCommands.cmdWithCallback("set_child_icon", iconName, iconOk -> {}, iconErr -> {});
-            host.parentCommands.cmdWithCallback("set_parent_password",
-                    p.getString("parentName", "Parent Control") + "|" + pw,
-                    ok
-                    -> {
-                        host.toast("Child setup saved");
-                        if (p.getBoolean("parentLockConfigured", false)) {
-                            showWaitingChildPermissionsScreen(ip);
-                        } else {
-                            showParentLockSetupAfterPairing();
-                        }
-                    },
-                    err -> {
-                        host.toast("Saved locally. Child update failed.");
-                        if (p.getBoolean("parentLockConfigured", false)) {
-                            showWaitingChildPermissionsScreen(ip);
-                        } else {
-                            showParentLockSetupAfterPairing();
-                        }
-                    });
+            save.setEnabled(false);
+            new CommandClient(host).send(ip, host.key, "set_child_pin", pw,
+                ok
+                -> {
+                    host.toast("Child setup saved");
+                    if (p.getBoolean("parentLockConfigured", false)) {
+                        showWaitingChildPermissionsScreen(ip);
+                    } else {
+                        showParentLockSetupAfterPairing();
+                    }
+                },
+                err -> {
+                    save.setEnabled(true);
+                    host.toast("Child PIN not confirmed. Reconnect and retry.");
+                });
         });
         host.root.addView(host.log);
     }
@@ -509,25 +509,26 @@ final class ChildPairing {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         host.root.addView(host.activityViews.tv("Use one master password", 20));
         host.root.addView(UiFactory.mutedText(host,
-                "The parent master password unlocks this parent app and supervises child device settings. Biometrics can be enabled as a convenience, but the master password stays the fallback.",
-                14));
+            "The parent master password unlocks this parent app and supervises child device settings. Biometrics can be enabled as a convenience, but the master password stays the fallback.",
+            14));
         CheckBox bio = new CheckBox(host);
         bio.setText(host.parentLock.canUseDeviceCredential()
-                        ? "Unlock with biometrics/device credential"
-                        : "Biometrics unavailable until this phone has a secure screen lock");
+                ? "Unlock with biometrics/device credential"
+                : "Biometrics unavailable until this phone has a secure screen lock");
         bio.setTextColor(UiFactory.textColor(host));
         bio.setTextSize(15);
         bio.setChecked(
-                host.parentLock.canUseDeviceCredential() && p.getBoolean("parentBiometricUnlock", false));
+            host.parentLock.canUseDeviceCredential() && p.getBoolean("parentBiometricUnlock", false));
         bio.setEnabled(host.parentLock.canUseDeviceCredential());
         host.root.addView(bio);
         Button done = host.activityViews.btn("Next: Permissions \u2192");
         host.root.addView(done);
         done.setOnClickListener(v -> {
-            p.edit().putBoolean("parentBiometricUnlock", bio.isChecked())
-                    .putBoolean("parentLockConfigured", true)
-                    .putBoolean("requireUnlockOnStart", true)
-                    .apply();
+            p.edit()
+                .putBoolean("parentBiometricUnlock", bio.isChecked())
+                .putBoolean("parentLockConfigured", true)
+                .putBoolean("requireUnlockOnStart", true)
+                .apply();
             host.unlockedThisRun = true;
             showWaitingChildPermissionsScreen(host.childIp);
         });
@@ -539,8 +540,8 @@ final class ChildPairing {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         host.root.addView(host.activityViews.tv("Child Device Permissions", 20));
         host.root.addView(UiFactory.mutedText(host,
-                "The child tablet requires permissions to enforce screen time and app blocks. You can watch them live as the child grants them on the tablet, or continue directly to Home.",
-                14));
+            "The child tablet requires permissions to enforce screen time and app blocks. You can watch them live as the child grants them on the tablet, or continue directly to Home.",
+            14));
 
         LinearLayout list = new LinearLayout(host);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -556,7 +557,7 @@ final class ChildPairing {
             list.addView(buildLivePermRow("Display Over Other Apps", perms.contains("overlay=true")));
             list.addView(buildLivePermRow("Notifications", perms.contains("notifications=true")));
             list.addView(
-                    buildLivePermRow("Battery Optimization (Unrestricted)", perms.contains("battery=true")));
+                buildLivePermRow("Battery Optimization (Unrestricted)", perms.contains("battery=true")));
         };
         refreshList.run();
 
@@ -565,12 +566,12 @@ final class ChildPairing {
                 if (!"waiting_child_permissions".equals(host.currentScreen))
                     return;
                 host.parentCommands.cmdWithCallback("hello", "",
-                        resp
-                        -> {
-                            parseHelloPerms(resp);
-                            refreshList.run();
-                        },
-                        err -> {});
+                    resp
+                    -> {
+                        parseHelloPerms(resp);
+                        refreshList.run();
+                    },
+                    err -> {});
                 host.handler.postDelayed(this, 2500);
             }
         });
@@ -592,10 +593,10 @@ final class ChildPairing {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(
-                UiFactory.dp(host, 10), UiFactory.dp(host, 8), UiFactory.dp(host, 10), UiFactory.dp(host, 8));
+            UiFactory.dp(host, 10), UiFactory.dp(host, 8), UiFactory.dp(host, 10), UiFactory.dp(host, 8));
         row.setBackground(UiFactory.actionShape(host, UiFactory.panel(host), 10, UiFactory.border(host)));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.setMargins(0, 0, 0, UiFactory.dp(host, 8));
         row.setLayoutParams(rlp);
 
@@ -619,9 +620,9 @@ final class ChildPairing {
         for (String line : resp.split("\\n")) {
             if (line.startsWith("PERMISSIONS:")) {
                 host.getSharedPreferences("p", 0)
-                        .edit()
-                        .putString("remotePermissions", line.substring(12).trim())
-                        .apply();
+                    .edit()
+                    .putString("remotePermissions", line.substring(12).trim())
+                    .apply();
                 break;
             }
         }
@@ -640,58 +641,56 @@ final class ChildPairing {
             title.setPadding(0, 0, 0, UiFactory.dp(host, 4));
             host.root.addView(title);
             TextView sub = UiFactory.mutedText(
-                    host, "Enable launcher and device permissions for supervision and app limits.", 14);
+                host, "Enable launcher and device permissions for supervision and app limits.", 14);
             sub.setPadding(0, 0, 0, UiFactory.dp(host, 14));
             host.root.addView(sub);
 
             host.root.addView(SetupWizard.createPermissionItem(host, "Default Home Launcher",
-                    "Set Parental-Link as default launcher to supervise child device",
-                    host.childPermissions.isDefaultLauncher(), true,
-                    host.childPermissions::openHomeLauncherSettings));
+                "Set Parental-Link as default launcher to supervise child device",
+                host.childPermissions.isDefaultLauncher(), true,
+                host.childPermissions::openHomeLauncherSettings));
             host.root.addView(SetupWizard.createPermissionItem(host, "Device Administrator",
-                    "Screen lock, tamper protection & kiosk control",
-                    host.childSettings.isDeviceAdminActive(), true,
-                    ()
-                            -> host.startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                                            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                                    new ComponentName(host, AdminReceiver.class)))));
+                "Screen lock, tamper protection & kiosk control", host.childSettings.isDeviceAdminActive(),
+                true,
+                ()
+                    -> host.startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                                new ComponentName(host, AdminReceiver.class)))));
             host.root.addView(SetupWizard.createPermissionItem(host, "Usage Access",
-                    "Track daily screen time & limit individual apps", host.childSettings.hasUsageAccess(),
-                    true, () -> host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))));
+                "Track daily screen time & limit individual apps", host.childSettings.hasUsageAccess(), true,
+                () -> host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))));
             host.root.addView(SetupWizard.createPermissionItem(host, "Accessibility Service",
-                    "Enforce instant app blocking and protection",
-                    host.childSettings.isAccessibilityEnabled(), true,
-                    () -> host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+                "Enforce instant app blocking and protection", host.childSettings.isAccessibilityEnabled(),
+                true, () -> host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
             host.root.addView(SetupWizard.createPermissionItem(host, "Display Over Other Apps",
-                    "Display timeout overlays & parent attention banners",
-                    host.childPermissions.hasOverlayPermission(), true,
-                    host.childPermissions::openOverlayPermissionSettings));
+                "Display timeout overlays & parent attention banners",
+                host.childPermissions.hasOverlayPermission(), true,
+                host.childPermissions::openOverlayPermissionSettings));
             host.root.addView(SetupWizard.createPermissionItem(host, "Notifications",
-                    "Receive instant chat messages & parental alerts",
-                    host.childPermissions.hasNotificationPermission(), true, () -> {
-                        if (Build.VERSION.SDK_INT >= 33)
-                            host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
-                        else
-                            host.toast("Notifications already allowed");
-                    }));
+                "Receive instant chat messages & parental alerts",
+                host.childPermissions.hasNotificationPermission(), true, () -> {
+                    if (Build.VERSION.SDK_INT >= 33)
+                        host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
+                    else
+                        host.toast("Notifications already allowed");
+                }));
             host.root.addView(SetupWizard.createPermissionItem(host, "Battery Optimization",
-                    "Keep protection service running reliably in background",
-                    host.childPermissions.isBatteryUnrestricted(), true,
-                    host.childPermissions::openBatteryPermissionSettings));
+                "Keep protection service running reliably in background",
+                host.childPermissions.isBatteryUnrestricted(), true,
+                host.childPermissions::openBatteryPermissionSettings));
             host.root.addView(SetupWizard.createPermissionItem(host, "Camera & Microphone",
-                    "Optional: voice messages and video calls to parent",
-                    host.childPermissions.hasCameraPermission()
-                            && host.childPermissions.hasMicrophonePermission(),
-                    false, () -> {
-                        if (Build.VERSION.SDK_INT >= 23)
-                            host.requestPermissions(new String[] {Manifest.permission.CAMERA,
-                                                            Manifest.permission.RECORD_AUDIO},
-                                    8);
-                    }));
+                "Optional: voice messages and video calls to parent",
+                host.childPermissions.hasCameraPermission()
+                    && host.childPermissions.hasMicrophonePermission(),
+                false, () -> {
+                    if (Build.VERSION.SDK_INT >= 23)
+                        host.requestPermissions(
+                            new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 8);
+                }));
 
             Button nextBtn = UiFactory.primaryButton(host, "Next: Complete Setup ➔");
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 50));
+            LinearLayout.LayoutParams flp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 50));
             flp.setMargins(0, UiFactory.dp(host, 14), 0, UiFactory.dp(host, 16));
             host.root.addView(nextBtn, flp);
             nextBtn.setOnClickListener(v -> showChildReadyScreen());
@@ -702,27 +701,27 @@ final class ChildPairing {
             title.setPadding(0, 0, 0, UiFactory.dp(host, 4));
             host.root.addView(title);
             TextView sub = UiFactory.mutedText(
-                    host, "Enable notifications for alerts and camera for pairing QR scans.", 14);
+                host, "Enable notifications for alerts and camera for pairing QR scans.", 14);
             sub.setPadding(0, 0, 0, UiFactory.dp(host, 14));
             host.root.addView(sub);
 
             host.root.addView(SetupWizard.createPermissionItem(host, "Notifications",
-                    "Receive child requests, chat replies, and system alerts",
-                    host.childPermissions.hasNotificationPermission(), true, () -> {
-                        if (Build.VERSION.SDK_INT >= 33)
-                            host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
-                        else
-                            host.toast("Notifications already allowed");
-                    }));
+                "Receive child requests, chat replies, and system alerts",
+                host.childPermissions.hasNotificationPermission(), true, () -> {
+                    if (Build.VERSION.SDK_INT >= 33)
+                        host.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 7);
+                    else
+                        host.toast("Notifications already allowed");
+                }));
             host.root.addView(SetupWizard.createPermissionItem(host, "Camera",
-                    "Quickly scan pairing QR codes from child tablets",
-                    host.childPermissions.hasCameraPermission(), false, () -> {
-                        if (Build.VERSION.SDK_INT >= 23)
-                            host.requestPermissions(new String[] {Manifest.permission.CAMERA}, 8);
-                    }));
+                "Quickly scan pairing QR codes from child tablets",
+                host.childPermissions.hasCameraPermission(), false, () -> {
+                    if (Build.VERSION.SDK_INT >= 23)
+                        host.requestPermissions(new String[] {Manifest.permission.CAMERA}, 8);
+                }));
             Button finish = UiFactory.primaryButton(host, "Complete Setup & Continue");
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 50));
+            LinearLayout.LayoutParams flp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiFactory.dp(host, 50));
             flp.setMargins(0, UiFactory.dp(host, 16), 0, UiFactory.dp(host, 16));
             host.root.addView(finish, flp);
             finish.setOnClickListener(v -> {
@@ -743,10 +742,10 @@ final class ChildPairing {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         String parentName = p.getString("parentName", "Parent Control");
         boolean allPerms = host.childPermissions.isDefaultLauncher()
-                && host.childSettings.isDeviceAdminActive() && host.childSettings.hasUsageAccess()
-                && host.childSettings.isAccessibilityEnabled() && host.childPermissions.hasOverlayPermission()
-                && host.childPermissions.hasNotificationPermission()
-                && host.childPermissions.isBatteryUnrestricted();
+            && host.childSettings.isDeviceAdminActive() && host.childSettings.hasUsageAccess()
+            && host.childSettings.isAccessibilityEnabled() && host.childPermissions.hasOverlayPermission()
+            && host.childPermissions.hasNotificationPermission()
+            && host.childPermissions.isBatteryUnrestricted();
         SetupWizard.renderChildReadyStep(host, host.root, parentName, allPerms, () -> {
             p.edit().putBoolean("setupCompleted", true).apply();
             host.toast("Setup completed successfully!");
@@ -758,8 +757,8 @@ final class ChildPairing {
     String pairingSummary(String ip) {
         SharedPreferences p = host.getSharedPreferences("p", 0);
         return "Connection\nIP: " + ip + "\nVersion: " + p.getString("remoteVersion", "unknown")
-                + "\nProtocol: " + p.getString("remoteProtocol", "unknown")
-                + "\nAbilities: " + p.getString("remoteCapabilities", "basic commands, usage, requests");
+            + "\nProtocol: " + p.getString("remoteProtocol", "unknown")
+            + "\nAbilities: " + p.getString("remoteCapabilities", "basic commands, usage, requests");
     }
 
     String permissionSetupText() {

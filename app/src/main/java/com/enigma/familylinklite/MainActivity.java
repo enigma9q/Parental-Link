@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
         public boolean codeJustChanged;
 
         public DiscoveredChildDevice(
-                String ip, String name, String version, String ready, String code, long now) {
+            String ip, String name, String version, String ready, String code, long now) {
             this.ip = ip;
             this.name = name == null || name.trim().length() == 0 ? "Child tablet" : name.trim();
             this.version = version == null ? "" : version.trim();
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
     }
 
     final java.util.concurrent.ConcurrentHashMap<String, DiscoveredChildDevice> liveDiscoveredChildren =
-            new java.util.concurrent.ConcurrentHashMap<>();
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     EditText pairIpInput;
 
@@ -239,14 +239,14 @@ public class MainActivity extends Activity {
             for (ChildDevice d : devices) {
                 if (d != null && d.ip != null && d.ip.length() > 0 && key != null) {
                     new CommandClient(this).send(d.ip, key, "usage", "today",
-                            resp
-                            -> {
-                                try {
-                                    DeviceStore.updateFromUsageResponse(this, d.id, resp);
-                                } catch (Exception ignored) {
-                                }
-                            },
-                            err -> {});
+                        resp
+                        -> {
+                            try {
+                                DeviceStore.updateFromUsageResponse(this, d.id, resp);
+                            } catch (Exception ignored) {
+                            }
+                        },
+                        err -> {});
                 }
             }
         }
@@ -304,14 +304,15 @@ public class MainActivity extends Activity {
         if (u != null && "family-link".equals(u.getScheme()) && "pair".equals(u.getHost())) {
             String code = u.getQueryParameter("code");
             getSharedPreferences("p", 0)
-                    .edit()
-                    .putString("pendingPairCode", code == null ? "" : code)
-                    .apply();
+                .edit()
+                .putString("pendingPairCode", code == null ? "" : code)
+                .apply();
             childPairing.showParentConnection(code == null ? "" : code);
             return;
         }
         if (u != null && "family-link".equals(u.getScheme()) && "add-parent".equals(u.getHost())) {
-            parentEnrollment.handleAddParentInvite(u);
+            toast("Use the in-app parent scanner");
+            showStartOrSaved();
             return;
         }
         showStartOrSaved();
@@ -323,7 +324,7 @@ public class MainActivity extends Activity {
         boolean changed = false;
         if (p.getString("localDeviceId", "").length() == 0) {
             e.putString("localDeviceId", UUID.randomUUID().toString())
-                    .putString("parentName", "Parent Control");
+                .putString("parentName", "Parent Control");
             changed = true;
         }
         if (p.getString("childInternalId", "").length() == 0) {
@@ -347,7 +348,7 @@ public class MainActivity extends Activity {
             childIp = c.childIp();
             key = c.parentKeyBytesOrNull();
             if (!unlockedThisRun && p.getBoolean("parentLockConfigured", false)
-                    && p.getBoolean("requireUnlockOnStart", true)) {
+                && p.getBoolean("requireUnlockOnStart", true)) {
                 authPromptLaunched = false;
                 parentLock.showParentAppLock();
                 return;
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
             }
         } else if (role.equals("child")) {
             if (p.getBoolean("setupCompleted", false) || p.getBoolean("childConnected", false)
-                    || p.getBoolean("childLinked", false)) {
+                || p.getBoolean("childLinked", false)) {
                 startActivity(new Intent(this, ChildLauncherActivity.class));
                 finish();
                 return;
@@ -395,11 +396,11 @@ public class MainActivity extends Activity {
     boolean isHomeScreen() {
         if (DeviceStore.count(this) > 1) {
             return "home".equals(currentScreen) || "device_hub".equals(currentScreen)
-                    || "child".equals(currentScreen) || "child_ready".equals(currentScreen)
-                    || "start".equals(currentScreen);
+                || "child".equals(currentScreen) || "child_ready".equals(currentScreen)
+                || "start".equals(currentScreen);
         }
         return "dashboard".equals(currentScreen) || "child".equals(currentScreen)
-                || "child_ready".equals(currentScreen) || "start".equals(currentScreen);
+            || "child_ready".equals(currentScreen) || "start".equals(currentScreen);
     }
 
     void goDashboardFromTopBar() {
@@ -465,6 +466,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_SCAN_REQUEST && parentEnrollment.isScanning()) {
+            if (grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                childSettings.startQrScanSafely();
+            else
+                parentEnrollment.cancelScan();
+            return;
+        }
         if ("setup_step3".equals(currentScreen)) {
             childPairing.showSetupStep3();
         }
@@ -473,24 +482,24 @@ public class MainActivity extends Activity {
     boolean shouldLockParentWhenHidden() {
         SavedConnection c = new SavedConnection(this);
         return c.hasParentConnection()
-                && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
-                && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true)
-                && !"parent_app_lock".equals(currentScreen) && !credentialPromptActive;
+            && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
+            && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true)
+            && !"parent_app_lock".equals(currentScreen) && !credentialPromptActive;
     }
 
     boolean shouldShowParentLockOnResume() {
         SavedConnection c = new SavedConnection(this);
         return c.hasParentConnection()
-                && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
-                && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true) && !unlockedThisRun
-                && !"parent_app_lock".equals(currentScreen) && !credentialPromptActive;
+            && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
+            && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true) && !unlockedThisRun
+            && !"parent_app_lock".equals(currentScreen) && !credentialPromptActive;
     }
 
     boolean shouldRequireParentLockNow() {
         SavedConnection c = new SavedConnection(this);
         return c.hasParentConnection()
-                && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
-                && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true) && !unlockedThisRun;
+            && getSharedPreferences("p", 0).getBoolean("parentLockConfigured", false)
+            && getSharedPreferences("p", 0).getBoolean("requireUnlockOnStart", true) && !unlockedThisRun;
     }
 
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -506,8 +515,10 @@ public class MainActivity extends Activity {
         if (result != null) {
             if (result.getContents() != null)
                 childPairing.handlePairQr(result.getContents().trim());
-            else
+            else {
+                parentEnrollment.cancelScan();
                 toast("QR scan cancelled");
+            }
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
@@ -524,8 +535,8 @@ public class MainActivity extends Activity {
     void clearUiCallbacks() {
         handler.removeCallbacksAndMessages(null);
         if (dashboardConnectionActive)
-            handler.postDelayed(dashboardConnectionLoop,
-                    dashboardHeartbeatMode ? dashboardSync.heartbeatDelayMs() : 12000);
+            handler.postDelayed(
+                dashboardConnectionLoop, dashboardHeartbeatMode ? dashboardSync.heartbeatDelayMs() : 12000);
     }
 
     void showStart() {
@@ -533,8 +544,18 @@ public class MainActivity extends Activity {
         currentScreen = "start";
         StartScreen.render(this, root, new StartScreen.Actions() {
             public void chooseParent() {
-                getSharedPreferences("p", 0).edit().putString("role", "parent").apply();
-                childPairing.showParentConnection("");
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Set up parent")
+                    .setItems(new String[] {"Primary parent", "Join as second parent"},
+                        (dialog, index) -> {
+                            if (index == 1) {
+                                parentEnrollment.join();
+                                return;
+                            }
+                            getSharedPreferences("p", 0).edit().putString("role", "parent").apply();
+                            childPairing.showParentConnection("");
+                        })
+                    .show();
             }
             public void chooseChild() {
                 getSharedPreferences("p", 0).edit().putString("role", "child").apply();

@@ -1,180 +1,371 @@
 package com.enigma.familylinklite.services;
+import android.app.*;
+import android.app.admin.DevicePolicyManager;
+import android.app.usage.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.Bitmap;
+import android.media.*;
+import android.net.wifi.WifiManager;
+import android.os.*;
+import android.provider.Settings;
+import com.enigma.familylinklite.AdminReceiver;
+import com.enigma.familylinklite.ChildServerWatchdogReceiver;
+import com.enigma.familylinklite.MainActivity;
+import com.enigma.familylinklite.R;
+import com.enigma.familylinklite.chat.ChatIcons;
+import com.enigma.familylinklite.core.AppConfig;
+import com.enigma.familylinklite.security.*;
+import com.enigma.familylinklite.security.CryptoUtils;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import javax.crypto.*;
+import javax.crypto.spec.*;
+import org.json.*;
 
-import android.app.*;import android.app.admin.DevicePolicyManager;import android.graphics.Bitmap;import com.enigma.familylinklite.AdminReceiver;import com.enigma.familylinklite.ChildServerWatchdogReceiver;import com.enigma.familylinklite.MainActivity;import com.enigma.familylinklite.R;import com.enigma.familylinklite.chat.ChatIcons;import com.enigma.familylinklite.core.AppConfig;import com.enigma.familylinklite.security.CryptoUtils;import android.content.*;import android.content.pm.*;import android.app.usage.*;import android.media.*;import android.net.wifi.WifiManager;import android.os.*;import android.provider.Settings;import org.json.*;import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.security.*;import java.util.*;import javax.crypto.*;import javax.crypto.spec.*;
+public class ChildServerService extends Service {
+    final ChildDiscoveryResponder childDiscoveryResponder = new ChildDiscoveryResponder(this);
+    final PrimaryPairing primaryPairing = new PrimaryPairing(this);
+    final ChildCommandRouter childCommandRouter = new ChildCommandRouter(this);
+    final ChildStatus childStatus = new ChildStatus(this);
+    final ChildRestrictions childRestrictions = new ChildRestrictions(this);
+    final ChildMessages childMessages = new ChildMessages(this);
+    final ChildSound childSound = new ChildSound(this);
+    final ChildUsage childUsage = new ChildUsage(this);
 
-public class ChildServerService extends Service{
-    static final int PORT=AppConfig.COMMAND_PORT; static final String CHANNEL="child_server_v2"; volatile boolean running=false; volatile boolean alarm=false; ServerSocket serverSocket; ToneGenerator tone; int previousDndFilter=-1; byte[] key; Thread serverThread; Thread discoveryThread; Thread volumeThread; Handler watchdogHandler=new Handler(Looper.getMainLooper()); Runnable watchdogTick; WifiManager.WifiLock wifiLock; PowerManager.WakeLock wakeLock; Map<String,Long> blockedIps=new HashMap<>(); Set<String> recentCommands=Collections.synchronizedSet(new LinkedHashSet<String>()); static final int PROTOCOL_VERSION=AppConfig.PROTOCOL_VERSION; static final int MIN_PROTOCOL=AppConfig.MIN_SUPPORTED_PROTOCOL; static final String APP_VERSION=AppConfig.APP_VERSION; static final String CAPABILITIES=AppConfig.CAPABILITIES;
-    public IBinder onBind(Intent i){return null;}
-    public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent!=null&&"STOP_PING".equals(intent.getAction())){stopAlarm();sendBroadcast(new Intent("com.enigma.familylinklite.CLOSE_PING"));broadcast("Ping stopped by child");return START_STICKY;}
-        try{key=Base64.getDecoder().decode(getSharedPreferences("p",0).getString("key", ""));}catch(Exception e){broadcast("No pairing key found. Open Child mode once.");stopSelf();return START_NOT_STICKY;}
-        String reason=intent==null?"manual":intent.getStringExtra("restart_reason");
-        getSharedPreferences("p",0).edit().putString("role","child").putBoolean("childServerEnabled",true).putLong("childServerLastStart",System.currentTimeMillis()).putString("childServerLastStartReason",reason==null?"manual":reason).apply();
+    static final int PORT = AppConfig.COMMAND_PORT;
+
+    static final String CHANNEL = "child_server_v2";
+
+    volatile boolean running = false;
+
+    volatile boolean alarm = false;
+
+    ServerSocket serverSocket;
+
+    ToneGenerator tone;
+
+    int previousDndFilter = -1;
+
+    byte[] key;
+
+    Thread serverThread;
+
+    Thread discoveryThread;
+
+    Thread volumeThread;
+
+    Handler watchdogHandler = new Handler(Looper.getMainLooper());
+
+    Runnable watchdogTick;
+
+    WifiManager.WifiLock wifiLock;
+
+    PowerManager.WakeLock wakeLock;
+
+    Map<String, Long> blockedIps = new HashMap<>();
+
+    Set<String> recentCommands = Collections.synchronizedSet(new LinkedHashSet<String>());
+
+    static final int PROTOCOL_VERSION = AppConfig.PROTOCOL_VERSION;
+
+    static final int MIN_PROTOCOL = AppConfig.MIN_SUPPORTED_PROTOCOL;
+
+    static final String APP_VERSION = AppConfig.APP_VERSION;
+
+    static final String CAPABILITIES = AppConfig.CAPABILITIES;
+
+    public IBinder onBind(Intent i) {
+        return null;
+    }
+
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "STOP_PING".equals(intent.getAction())) {
+            childSound.stopAlarm();
+            sendBroadcast(new Intent("com.enigma.familylinklite.CLOSE_PING"));
+            broadcast("Ping stopped by child");
+            return START_STICKY;
+        }
+        try {
+            key = Base64.getDecoder().decode(Credentials.read(getSharedPreferences("p", 0), "key"));
+        } catch (Exception e) {
+            broadcast("No pairing key found. Open Child mode once.");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        String reason = intent == null ? "manual" : intent.getStringExtra("restart_reason");
+        getSharedPreferences("p", 0)
+            .edit()
+            .putString("role", "child")
+            .putBoolean("childServerEnabled", true)
+            .putLong("childServerLastStart", System.currentTimeMillis())
+            .putString("childServerLastStartReason", reason == null ? "manual" : reason)
+            .apply();
         startForegroundCompat(1, notification("Parental-Link child", childNotificationText(reason)));
         acquireLocks();
         startWatchdog();
-        if(serverThread==null||!serverThread.isAlive()){running=true;serverThread=new Thread(this::runServer,"Parental-LinkChildServer");serverThread.start();startDiscovery();startVolumeEnforcer();broadcast("Server start requested");}else broadcast("Server already running");
-        if(intent!=null&&"ASK_PARENT_UNLOCK".equals(intent.getAction()))requestParentUnlock(intent.getStringExtra("reason"));
+        if (serverThread == null || !serverThread.isAlive()) {
+            running = true;
+            serverThread = new Thread(this::runServer, "Parental-LinkChildServer");
+            serverThread.start();
+            childDiscoveryResponder.startDiscovery();
+            childSound.startVolumeEnforcer();
+            broadcast("Server start requested");
+        } else
+            broadcast("Server already running");
+        if (intent != null && "ASK_PARENT_UNLOCK".equals(intent.getAction()))
+            childMessages.requestParentUnlock(intent.getStringExtra("reason"));
         return START_STICKY;
     }
-    public void onCreate(){super.onCreate();createChannel();}
-    public void onDestroy(){running=false;try{watchdogHandler.removeCallbacksAndMessages(null);}catch(Exception ignored){}try{if(serverSocket!=null)serverSocket.close();}catch(Exception ignored){}stopAlarm();releaseLocks();ChildServerWatchdogReceiver.schedule(this,"service_destroyed");super.onDestroy();}
-    public void onTaskRemoved(Intent rootIntent){ChildServerWatchdogReceiver.schedule(this,"task_removed");super.onTaskRemoved(rootIntent);}
-    void startForegroundCompat(int id,Notification n){if(Build.VERSION.SDK_INT>=29)startForeground(id,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);else startForeground(id,n);}
-    void startWatchdog(){if(watchdogTick!=null)return;watchdogTick=()->{try{getSharedPreferences("p",0).edit().putLong("childServerLastAlive",System.currentTimeMillis()).apply();ChildServerWatchdogReceiver.schedule(this,"watchdog_tick");}catch(Exception ignored){}watchdogHandler.postDelayed(watchdogTick,5L*60L*1000L);};watchdogTick.run();}
-    void acquireLocks(){try{WifiManager wm=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);wifiLock=wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Parental-LinkWifiLock");wifiLock.setReferenceCounted(false);wifiLock.acquire();}catch(Exception e){broadcast("Wi-Fi lock unavailable: "+e.getMessage());}try{PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Parental-Link:ChildServer");wakeLock.setReferenceCounted(false);wakeLock.acquire();}catch(Exception e){broadcast("Wake lock unavailable: "+e.getMessage());}}
-    void releaseLocks(){try{if(wifiLock!=null&&wifiLock.isHeld())wifiLock.release();}catch(Exception ignored){}try{if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();}catch(Exception ignored){}}
-    void runServer(){
-        try{serverSocket=new ServerSocket();serverSocket.setReuseAddress(true);serverSocket.bind(new InetSocketAddress(PORT));broadcast("Server running in background on port "+PORT);while(running){Socket s=serverSocket.accept();handleSocket(s);}}
-        catch(BindException e){broadcast("Server already active on port "+PORT+". Force stop the app if commands fail.");}
-        catch(Exception e){if(running)broadcast("Server stopped: "+e.getMessage());}
-    }
-    void handleSocket(Socket s){String ip="";try{ip=s.getInetAddress().getHostAddress();Long until=blockedIps.get(ip);if(until!=null&&until>System.currentTimeMillis()){s.close();return;}BufferedReader r=new BufferedReader(new InputStreamReader(s.getInputStream()));String line=r.readLine();PrintWriter w=new PrintWriter(s.getOutputStream(),true);if(line!=null&&line.startsWith("PAIR|")){w.println(handlePair(line,ip));s.close();return;}String json;try{json=decrypt(line);}catch(Exception bad){blockedIps.put(ip,System.currentTimeMillis()+60000);broadcast("Bad handshake from "+ip+". Blocked for 60 seconds.");s.close();return;}String resp=handle(new JSONObject(json));w.println(encrypt(resp));s.close();}catch(Exception e){try{s.close();}catch(Exception ignored){}broadcast("Command error: "+e.getMessage());}}
 
-    void startDiscovery(){if(discoveryThread!=null&&discoveryThread.isAlive())return;discoveryThread=new Thread(()->{DatagramSocket listen=null;long lastSent=0;try{listen=new DatagramSocket(null);listen.setReuseAddress(true);listen.bind(new InetSocketAddress(AppConfig.DISCOVERY_PORT));listen.setSoTimeout(2000);}catch(Exception e){broadcast("Discovery listener unavailable: "+e.getMessage());}int[] burst={0,5,15};for(int delay:burst){if(!running)return;try{Thread.sleep(delay*1000L);}catch(Exception ignored){}sendDiscovery();lastSent=System.currentTimeMillis();}byte[] buf=new byte[512];while(running){try{if(listen!=null){DatagramPacket req=new DatagramPacket(buf,buf.length);listen.receive(req);String msg=new String(req.getData(),0,req.getLength(),StandardCharsets.UTF_8);String[] parts=msg.split("\\|");if((parts.length>=2&&parts[0].equals("FLITE_FIND")&&parts[1].equals(pairingId()))||(parts.length>=1&&parts[0].equals("FLITE_PAIR_FIND")))sendDiscovery();}}catch(SocketTimeoutException ignored){}catch(Exception e){if(running)broadcast("Discovery request read failed: "+e.getMessage());}long now=System.currentTimeMillis();if(now-lastSent>30000L){sendDiscovery();lastSent=now;}}try{if(listen!=null)listen.close();}catch(Exception ignored){}},"Parental-LinkDiscovery");discoveryThread.start();}
-    void sendDiscovery(){try{SharedPreferences p=getSharedPreferences("p",0);if(!"child".equals(p.getString("role","child")))return;boolean linked=p.getBoolean("childLinked",false)||p.getBoolean("childConnected",false);boolean recoveryOpen=p.getLong("parentRelinkUntil",0)>System.currentTimeMillis();String state=(!linked||recoveryOpen)?"READY":"LINKED";String name=p.getString("childNickname","Child tablet").replace("|"," ").trim();String code=currentPairCode(key);String payload="FLITE|1|"+PORT+"|"+pairingId()+"|"+name+"|"+APP_VERSION+"|"+state+"|"+code;byte[] data=payload.getBytes(StandardCharsets.UTF_8);DatagramSocket ds=new DatagramSocket();ds.setBroadcast(true);DatagramPacket packet=new DatagramPacket(data,data.length,InetAddress.getByName("255.255.255.255"),AppConfig.DISCOVERY_PORT);ds.send(packet);ds.close();}catch(Exception e){broadcast("Discovery broadcast failed: "+e.getMessage());}}
-    String pairingId(){return CryptoUtils.pairingId(key);}
-    String handlePair(String line,String ip){try{String[] p=line.split("\\|");String code=p.length>1?p[1].replaceAll("\\D",""):"";String parentId=p.length>2?p[2]:"";String tokenCandidate=p.length>1?p[1].trim():"";SharedPreferences prefs=getSharedPreferences("p",0);boolean linked=prefs.getBoolean("childLinked",false)||prefs.getBoolean("childConnected",false);boolean recoveryOpen=prefs.getLong("parentRelinkUntil",0)>System.currentTimeMillis();String pendingP2Token=prefs.getString("pending_p2_token","");String pendingP2Id=prefs.getString("pending_p2_id","");boolean isSecondParentAuto=pendingP2Token.length()>0&&pendingP2Token.equals(tokenCandidate)&&(pendingP2Id.length()==0||pendingP2Id.equals(parentId));if(isSecondParentAuto){prefs.edit().putBoolean("secondParentLinked",true).putString("secondParentId",parentId).putString("secondParentIp",ip).putLong("secondParentPairedAt",System.currentTimeMillis()).remove("pending_p2_token").apply();broadcast("2nd Parent auto-handshake complete for "+ip);String deviceName=(Build.MANUFACTURER+" "+Build.MODEL).trim().replace("|"," ");return "OK|"+Base64.getEncoder().encodeToString(key)+"|"+pairingId()+"|"+APP_VERSION+"|"+PROTOCOL_VERSION+"|"+MIN_PROTOCOL+"|"+CAPABILITIES+"|"+deviceName;}if(linked&&!recoveryOpen)return "NO|relink-not-authorised";if(code.equals(currentPairCode(key))){String previousParentId=prefs.getString("parentDeviceId","");SharedPreferences.Editor editor=prefs.edit().putString("role","child").putBoolean("childConnected",true).putBoolean("childLinked",true).putString("parentDeviceId",parentId).putString("parentIp",ip).putString("parentName",prefs.getString("parentName","Parent Control")).putLong("childPairedAt",System.currentTimeMillis()).remove("parentRelinkUntil");if(recoveryOpen)editor.putString("previousParentDeviceId",previousParentId).putLong("parentRelinkedAt",System.currentTimeMillis());editor.apply();broadcast(recoveryOpen?"Parent re-linked from this child device.":"Pairing approved for "+ip+". Child is now linked.");sendBroadcast(new Intent("com.enigma.familylinklite.CHILD_PAIRED"));try{Intent open=new Intent(this,MainActivity.class);open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);open.putExtra("open","child_dashboard");startActivity(open);}catch(Exception ignored){}String deviceName=(Build.MANUFACTURER+" "+Build.MODEL).trim().replace("|"," ");return "OK|"+Base64.getEncoder().encodeToString(key)+"|"+pairingId()+"|"+APP_VERSION+"|"+PROTOCOL_VERSION+"|"+MIN_PROTOCOL+"|"+CAPABILITIES+"|"+deviceName;}blockedIps.put(ip,System.currentTimeMillis()+60000);broadcast("Wrong pairing code from "+ip+". Blocked for 60 seconds.");return "NO|wrong-code";}catch(Exception e){return "NO|"+e.getMessage();}}
-    String currentPairCode(byte[] k){return CryptoUtils.currentPairCode(k,pairCodeEpochMs());}
-    long pairCodeEpochMs(){SharedPreferences p=getSharedPreferences("p",0);long epoch=p.getLong("pairCodeEpochMs",0);if(epoch<=0){epoch=System.currentTimeMillis();p.edit().putLong("pairCodeEpochMs",epoch).apply();}return epoch;}
-    String handle(JSONObject j)throws Exception{int otherProtocol=j.optInt("protocol",1);int otherMin=j.optInt("minProtocol",1);if(PROTOCOL_VERSION<otherMin||otherProtocol<MIN_PROTOCOL)return "Update required: incompatible protocol";String commandId=j.optString("id","");if(commandId.length()>0){if(recentCommands.contains(commandId))return "Duplicate command ignored";recentCommands.add(commandId);if(recentCommands.size()>200){Iterator<String> it=recentCommands.iterator();if(it.hasNext()){it.next();it.remove();}}}String senderId=j.optString("senderId","");String senderName=j.optString("sender","");if(senderId.length()>0){String p1Id=getSharedPreferences("p",0).getString("parentDeviceId","");if(p1Id.length()>0&&!senderId.equals(p1Id)){getSharedPreferences("p",0).edit().putString("lastSecondParentFingerprint",senderId).putString("lastSecondParentName",senderName.length()>0?senderName:"2nd Parent").putLong("lastSecondParentSeen",System.currentTimeMillis()).apply();}}String type=j.optString("type"),value=j.optString("value");if(type.equals("authorize_second_parent")){String[] parts=(value==null?"":value).split("\\|",4);if(parts.length>=4){getSharedPreferences("p",0).edit().putString("pending_p2_id",parts[0]).putString("pending_p2_name",parts[1]).putString("pending_p2_ip",parts[2]).putString("pending_p2_token",parts[3]).putLong("pending_p2_at",System.currentTimeMillis()).apply();broadcast("2nd Parent authorized: "+parts[1]);return "Second parent authorized on child";}return "Invalid 2nd parent info";}if(type.equals("launcher_config")){return applyLauncherConfig(value);}if(type.equals("set_child_icon")){String icon=value==null?"\uD83D\uDCFA":value.trim();if(icon.length()==0)icon="\uD83D\uDCFA";getSharedPreferences("p",0).edit().putString("childIcon",icon).apply();showCommandNotification("Device icon changed",icon);return "Child icon saved";}if(type.equals("call_child")){showIncomingCall();showCommandNotification("Incoming parent call","Parent wants to call this device.");return "Incoming call shown";}if(type.equals("message")){showFullScreen("Message from parent",value,false);showCommandNotification("Message from parent",value);return "Message shown";}if(type.equals("chat")){showChatMessage(value);showCommandNotification("Chat from parent",value);return "Chat shown";}if(type.equals("quick_chat")){showQuickChatOverlay(value);showCommandNotification("Chat",quickChatSummary(value));return "Chat shown";}if(type.equals("chat_status")){return childChatStatus();}if(type.equals("set_language")){String lang=value==null?"system":value.trim();if(!(lang.equals("system")||lang.equals("en")||lang.equals("el")||lang.equals("fr")))return "Invalid language";getSharedPreferences("p",0).edit().putString("appLanguage",lang).apply();showCommandNotification("Language changed","Language: "+lang);return "Language saved: "+lang;}if(type.equals("set_parent_password")){String[] pp=value.split("\\|",2);String name=pp.length>0&&pp[0].length()>0?pp[0]:"Parent Control";String pass=pp.length>1?pp[1]:"";if(pass.length()>=4&&pass.length()<=8){getSharedPreferences("p",0).edit().putString("parentPassword",pass).putString("parentName",name).apply();return "Parent password saved";}return "Invalid parent password";}if(type.equals("otp_generate")){String who=value!=null&&value.length()>0?value:"Parent Control";String code=String.format(java.util.Locale.US,"%06d",new java.security.SecureRandom().nextInt(1000000));getSharedPreferences("p",0).edit().putString("childOtp",code).putString("childOtpParent",who).apply();broadcast("One-time unlock code generated for "+who);return "OTP:"+code;}if(type.equals("ping")){if(value.equals("start")){startAlarm();return "Ping start";}else{stopAlarm();sendBroadcast(new Intent("com.enigma.familylinklite.CLOSE_PING"));return "Ping stop";}}if(type.equals("dnd_allow_ping")){return allowPingThroughDnd();}if(type.equals("dnd_restore")){return restoreDndFilter();}if(type.equals("volume")){return handleVolumeCommand(value);} if(type.equals("hello")){return "VERSION: "+APP_VERSION+"\nPROTOCOL: "+PROTOCOL_VERSION+"\nCAPABILITIES: "+CAPABILITIES+"\nPERMISSIONS: "+permissionStatus()+"\nDND: "+dndStatus()+"\nBATTERY: "+batteryPercent()+"\nCHARGING: "+isCharging()+"\nWIFI_BARS: "+wifiBars()+"\n"+childRemovalStatusLines()+unlockRequestStatusLines();}if(type.equals("usage")){return usageToday();}if(type.equals("current_app")){return "CURRENT_APP: "+currentApp();}if(type.equals("block_current")){String app=currentPackage();if(app.length()==0)return "No current app detected. Enable Usage Access on the tablet.";String res=blockApp(app,1440);showFullScreen("Blocked app",appLabel(app)+" is blocked until tomorrow.",true);return res;}if(type.equals("timeout_app")){String[] parts=value==null?new String[0]:value.split("\\|",2);String app=parts.length>0?parts[0].trim():"";int mins=30;try{if(parts.length>1)mins=Integer.parseInt(parts[1].trim());}catch(Exception ignored){}if(app.length()==0)return "No app provided";return blockApp(app,Math.max(1,mins));}if(type.equals("lock_screen")){return lockNow("Parent requested screen lock");}if(type.equals("lock_timeout")){rememberReturnPackage("");int mins=0;try{mins=Integer.parseInt(value.trim());}catch(Exception ignored){}long until=System.currentTimeMillis()+Math.max(1,mins)*60000L;getSharedPreferences("rules",0).edit().putLong("lock_until",until).putString("lock_mode","timeout").apply();showFullScreen("Timeout active","This device is in timeout for "+Math.max(1,mins)+" minutes.",true);showCommandNotification("Tablet timeout", "Timeout active for "+Math.max(1,mins)+" minutes.");return "Timeout active for "+Math.max(1,mins)+" minutes";}if(type.equals("disable_use")){rememberReturnPackage("");long until=System.currentTimeMillis()+24L*60L*60000L;getSharedPreferences("rules",0).edit().putLong("lock_until",until).putString("lock_mode","disable").apply();showFullScreen("Device disabled","Your parent disabled this device until tomorrow.",true);showCommandNotification("Device disabled", "Disabled until tomorrow.");return "Device disabled until tomorrow";}if(type.equals("enable_use")||type.equals("stop_timeout")){getSharedPreferences("rules",0).edit().remove("lock_until").remove("lock_mode").remove("last_unlock_request").remove("last_unlock_reason").remove("ask_parent_snooze_until").apply();closeAttentionAndReturnHome("Device enabled","Parental-Link disabled screen removed.");showCommandNotification("Device enabled", "Parental-Link disabled screen removed.");return "Device use enabled";}if(type.equals("snooze_ask_parent")){int mins=15;try{mins=Integer.parseInt(value.trim());}catch(Exception ignored){}long until=System.currentTimeMillis()+Math.max(1,mins)*60000L;getSharedPreferences("rules",0).edit().putLong("ask_parent_snooze_until",until).apply();showCommandNotification("Ask parent snoozed","Ask Parent is paused for "+Math.max(1,mins)+" minutes.");return "Ask Parent snoozed for "+Math.max(1,mins)+" minutes";}if(type.equals("update_prompt")){showCommandNotification("Parental-Link update", "Parent requests update to "+(value.length()>0?value:"the latest version")+". Open the parent release page and install when available.");return "Update prompt shown";}if(type.equals("child_audio_status")){return childAudioStatus();}if(type.equals("list_apps")){return installedAppsList();}if(type.equals("block_app")){return blockAppByPackage(value);}if(type.equals("timeout_current_app")){String app=currentPackage();if(app.length()==0)return "No current app detected. Enable Usage Access on the tablet.";int mins=30;try{mins=Integer.parseInt(value.trim());}catch(Exception ignored){}return blockApp(app,Math.max(1,mins));}if(type.equals("blocked_apps")){return blockedAppsList();}if(type.equals("unblock_app")){String pkg=value==null?"":value.trim();if(pkg.length()==0)return "No package provided";getSharedPreferences("rules",0).edit().remove("blocked_until_"+pkg).apply();broadcast("Unblocked app: "+pkg);return "Unblocked app: "+pkg;}if(type.equals("app_icon")){return getAppIconBase64(value);}if(type.equals("verify_offline_challenge")){return verifyOfflineChallenge(value);}if(type.equals("remove_parental_link")){getSharedPreferences("p",0).edit().putBoolean("childRemovalPending",true).putString("childRemovalReason",value==null?"parent request":value).putLong("childRemovalRequestedAt",System.currentTimeMillis()).apply();showCommandNotification("Removal authorisation needed","Parent requested removal. Open Parental-Link on the child device to authorise.");broadcast("Parent requested removal. Authorisation needed on child device.");return "Removal request received on child. Authorisation needed on child device";}if(type.equals("remove_all_limitations")){return removeAllLimitations("parent command");}if(type.equals("profile")){return applyProfile(value);}return "Unknown command";}
-
-    String childRemovalStatusLines(){String icon="CHILD_ICON: "+getSharedPreferences("p",0).getString("childIcon","\uD83D\uDCFA")+"\n";String lock=icon+lockStatusLines();String p2Fp=getSharedPreferences("p",0).getString("lastSecondParentFingerprint","");String p2Extra=p2Fp.length()>0?("SECOND_PARENT_FINGERPRINT: "+p2Fp+"\nSECOND_PARENT_NAME: "+getSharedPreferences("p",0).getString("lastSecondParentName","2nd Parent")+"\nSECOND_PARENT_SEEN: "+getSharedPreferences("p",0).getLong("lastSecondParentSeen",0)+"\n"):"";android.content.SharedPreferences p=getSharedPreferences("p",0);if(!p.getBoolean("childRemovalRequested",false))return lock+p2Extra;return lock+p2Extra+"CHILD_REMOVAL_REQUESTED: true\nCHILD_REMOVAL_METHOD: "+p.getString("childRemovalMethod","child request")+"\n";}
-    String lockStatusLines(){SharedPreferences p=getSharedPreferences("rules",0);long until=p.getLong("lock_until",0);long now=System.currentTimeMillis();boolean active=until>now;String mode=active?p.getString("lock_mode",""):"";if(!active&&until>0)p.edit().remove("lock_until").remove("lock_mode").remove("lock_reason").apply();return "LOCK_ACTIVE: "+active+"\nLOCK_MODE: "+(mode==null?"":mode)+"\nLOCK_UNTIL: "+(active?until:0)+"\n";}
-    String unlockRequestStatusLines(){android.content.SharedPreferences p=getSharedPreferences("rules",0);long at=p.getLong("last_unlock_request",0);long snooze=p.getLong("ask_parent_snooze_until",0);StringBuilder sb=new StringBuilder();if(at>0){sb.append("ASK_PARENT_REQUESTED: true\nASK_PARENT_REASON: ").append(p.getString("last_unlock_reason","limitation")).append("\nASK_PARENT_AT: ").append(at).append("\n");}if(snooze>System.currentTimeMillis())sb.append("ASK_PARENT_SNOOZE_UNTIL: ").append(snooze).append("\n");return sb.toString();}
-    String removeAllLimitations(String by){SharedPreferences prefs=getSharedPreferences("rules",0);SharedPreferences.Editor ed=prefs.edit();for(String k:prefs.getAll().keySet()){if(k.startsWith("blocked_until_"))ed.remove(k);}ed.remove("lock_until").remove("lock_mode").remove("active_profile").remove("profile_until").remove("last_unlock_request").remove("last_unlock_reason").remove("ask_parent_snooze_until").apply();closeAttentionAndReturnHome("All limitations removed","Returning to home screen.");showCommandNotification("Travel mode", "All Parental-Link limitations removed.");broadcast("All limitations removed by "+by);return "All limitations removed";}
-    String blockedAppsList(){Map<String,?> all=getSharedPreferences("rules",0).getAll();StringBuilder sb=new StringBuilder("Blocked apps:\n");long now=System.currentTimeMillis();int n=0;for(String k:all.keySet()){if(!k.startsWith("blocked_until_"))continue;long until=0;try{until=((Number)all.get(k)).longValue();}catch(Exception ignored){}if(until>now){String pkg=k.substring("blocked_until_".length());sb.append(appLabel(pkg)).append("|").append(pkg).append("|").append("until ").append(new java.text.SimpleDateFormat("HH:mm",java.util.Locale.US).format(new java.util.Date(until))).append("\n");n++;}}if(n==0)sb.append("No blocked apps");return sb.toString();}
-    String blockAppByPackage(String value){String[] parts=value==null?new String[0]:value.split("\\|",2);String pkg=parts.length>0?parts[0].trim():"";int mins=1440;try{if(parts.length>1)mins=Integer.parseInt(parts[1].trim());}catch(Exception ignored){}if(pkg.length()==0)return "No package provided";return blockApp(pkg,Math.max(1,mins));}
-    String blockApp(String pkg,int mins){rememberReturnPackage(pkg);long until=System.currentTimeMillis()+Math.max(1,mins)*60000L;getSharedPreferences("rules",0).edit().putLong("blocked_until_"+pkg,until).apply();showCommandNotification("App blocked", appLabel(pkg)+" blocked for "+Math.max(1,mins)+" minutes.");return "Blocked app: "+appLabel(pkg)+"|"+pkg;}
-    String installedAppsList(){try{PackageManager pm=getPackageManager();HashSet<String> launchable=new HashSet<>();Intent launcher=new Intent(Intent.ACTION_MAIN);launcher.addCategory(Intent.CATEGORY_LAUNCHER);List<ResolveInfo> resolved=pm.queryIntentActivities(launcher,0);if(resolved!=null){for(ResolveInfo ri:resolved){if(ri!=null&&ri.activityInfo!=null&&ri.activityInfo.packageName!=null)launchable.add(ri.activityInfo.packageName);}}java.util.List<ApplicationInfo> apps=pm.getInstalledApplications(0);java.util.Collections.sort(apps,(a,b)->appLabel(a.packageName).compareToIgnoreCase(appLabel(b.packageName)));StringBuilder sb=new StringBuilder("Apps:\n");int n=0;for(ApplicationInfo ai:apps){if(ai==null||ai.packageName==null)continue;if(ai.packageName.equals(getPackageName()))continue;boolean system=(ai.flags&ApplicationInfo.FLAG_SYSTEM)!=0;boolean updatedSystem=(ai.flags&ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0;if(system&&!updatedSystem&&!launchable.contains(ai.packageName))continue;String label=appLabel(ai.packageName);if(label.length()==0)label=ai.packageName;sb.append(label.replace("|"," ")).append("|").append(ai.packageName).append("|").append(system?"system":"user").append("\n");if(++n>=240)break;}return sb.toString();}catch(Exception e){return "Error listing apps: "+e.getMessage();}}
-    String appLabel(String pkg){try{PackageManager pm=getPackageManager();ApplicationInfo ai=pm.getApplicationInfo(pkg,0);return pm.getApplicationLabel(ai).toString();}catch(Exception e){return pkg==null?"":pkg;}}
-    void showChatMessage(String text){try{Intent i=new Intent(this, com.enigma.familylinklite.chat.ChatMessageActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);i.putExtra("message",text==null?"":text);startActivity(i);}catch(Exception ignored){}}
-    void showQuickChatOverlay(String value){try{String mode="full",emoji="chat",text="Message from parent",flag="normal";int minutes=0;String[] parts=value==null?new String[0]:value.split("\\|",5);if(parts.length>=3&&(parts[0].equals("banner")||parts[0].equals("full"))){mode=parts[0];emoji=parts[1].trim().length()>0?parts[1].trim():emoji;text=parts[2].trim().length()>0?parts[2].trim():text;try{if(parts.length>3)minutes=Integer.parseInt(parts[3].trim());}catch(Exception ignored){}if(parts.length>4)flag=parts[4].trim();}else{String[] legacy=value==null?new String[0]:value.split("\\|",2);emoji=legacy.length>0&&legacy[0].trim().length()>0?legacy[0].trim():emoji;text=legacy.length>1&&legacy[1].trim().length()>0?legacy[1].trim():text;}boolean block=flag.equals("block");String reason="Message from parent: "+text;if(block){long until=System.currentTimeMillis()+24L*60L*60000L;getSharedPreferences("rules",0).edit().putLong("lock_until",until).putString("lock_mode","message_block").putString("lock_reason",reason).apply();}if("banner".equals(mode)&&!block&&!canShowOverlayBanner()){showQuickChatNotification(emoji,text,minutes);return;}Intent i=new Intent(this, com.enigma.familylinklite.chat.QuickChatOverlayActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);i.putExtra("mode",mode);i.putExtra("emoji",emoji);i.putExtra("text",text);i.putExtra("minutes",minutes);i.putExtra("blocking",block);i.putExtra("reason",block?reason:"Message from parent");try{startActivity(i);showQuickChatNotification(emoji,text,minutes);}catch(Exception e){showQuickChatNotification(emoji,text,minutes);}}catch(Exception ignored){}}
-    boolean canShowOverlayBanner(){try{return Build.VERSION.SDK_INT<23||Settings.canDrawOverlays(this);}catch(Exception e){return false;}}
-    void showQuickChatNotification(String iconKey,String text,int minutes){try{String stamp=com.enigma.familylinklite.storage.ChatStore.now();String label=ChatIcons.titlePrefix(iconKey);getSharedPreferences("p",0).edit().putString("lastParentQuickMessage",text+" at "+stamp).apply();com.enigma.familylinklite.storage.ChatStore.append(this,"Parent",text,"quick");NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);String ch="child_quick_messages_v1";if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(ch,"Parental-Link chat messages",NotificationManager.IMPORTANCE_HIGH);c.setDescription("Chat messages from parent");c.enableVibration(true);nm.createNotificationChannel(c);}Intent open=new Intent(this,com.enigma.familylinklite.chat.QuickChatOverlayActivity.class);open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);open.putExtra("mode","full");open.putExtra("emoji",iconKey);open.putExtra("text",text);open.putExtra("minutes",minutes);PendingIntent openPi=PendingIntent.getActivity(this,301,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Intent yes=new Intent(this,com.enigma.familylinklite.ChildQuickActionReceiver.class).setAction("com.enigma.familylinklite.QUICK_DISMISS").putExtra("emoji",iconKey).putExtra("text",text);PendingIntent yesPi=PendingIntent.getBroadcast(this,302,yes,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Intent inFive=new Intent(this,com.enigma.familylinklite.ChildQuickActionReceiver.class).setAction("com.enigma.familylinklite.QUICK_SNOOZE").putExtra("emoji",iconKey).putExtra("text",text);PendingIntent inFivePi=PendingIntent.getBroadcast(this,303,inFive,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Intent noAnswer=new Intent(this,com.enigma.familylinklite.ChildQuickActionReceiver.class).setAction("com.enigma.familylinklite.QUICK_NO_ANSWER").putExtra("emoji",iconKey).putExtra("text",text);PendingIntent noAnswerPi=PendingIntent.getBroadcast(this,304,noAnswer,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,ch):new Notification.Builder(this);b.setContentTitle(label+": "+text).setContentText("Message from parent").setStyle(new Notification.BigTextStyle().bigText(text)).setSmallIcon(R.drawable.ic_notification_link).setContentIntent(openPi).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE).addAction(android.R.drawable.ic_menu_send,"Yes",yesPi).addAction(android.R.drawable.ic_menu_recent_history,"In 5",inFivePi).addAction(android.R.drawable.ic_menu_close_clear_cancel,"No",noAnswerPi);if(Build.VERSION.SDK_INT>=26)b.setTimeoutAfter(Math.max(1,minutes>0?minutes:5)*60000L);nm.notify(301,b.build());}catch(Exception e){broadcast("Chat notification failed: "+e.getMessage());}}
-    String quickChatSummary(String value){String mode="full",iconKey="chat",text="Message from parent";String[] parts=value==null?new String[0]:value.split("\\|",5);if(parts.length>=3&&(parts[0].equals("banner")||parts[0].equals("full"))){mode=parts[0];iconKey=parts[1].trim().length()>0?parts[1].trim():iconKey;text=parts[2].trim().length()>0?parts[2].trim():text;}else{String[] legacy=value==null?new String[0]:value.split("\\|",2);iconKey=legacy.length>0?legacy[0].trim():iconKey;text=legacy.length>1?legacy[1].trim():text;}return ChatIcons.titlePrefix(iconKey)+": "+text+" ("+(mode.equals("banner")?"banner":"full screen")+")";}
-
-    String applyLauncherConfig(String value){boolean swipe=true,compact=false;String raw=value==null?"":value;for(String part:raw.split("\\|")){String[] kv=part.split("=",2);if(kv.length!=2)continue;String key=kv[0].trim();String val=kv[1].trim();boolean on="1".equals(val)||"true".equalsIgnoreCase(val)||"yes".equalsIgnoreCase(val);if("swipe".equals(key))swipe=on;else if("compact".equals(key))compact=on;}getSharedPreferences("launcher",0).edit().putBoolean("drawerSwipe",swipe).putBoolean("compactRows",compact).apply();showCommandNotification("Launcher updated",swipe?"Swipe-up app drawer enabled":"Swipe-up app drawer disabled");return "Launcher settings saved";}
-
-    String childChatStatus(){SharedPreferences p=getSharedPreferences("p",0);String reply=p.getString("lastChildChatReply","");String sent=p.getString("lastChildChatSent","");String parent=p.getString("lastParentChat","");String quick=p.getString("lastParentQuickMessage","");String quickAction=p.getString("lastChildQuickAction","");String seen=p.getString("lastParentChatSeen","");String history=com.enigma.familylinklite.storage.ChatStore.lastLines(this,10);if(reply.length()==0&&sent.length()==0&&parent.length()==0&&quick.length()==0&&quickAction.length()==0&&history.startsWith("No chat"))return "No message activity yet.";StringBuilder sb=new StringBuilder();if(quick.length()>0)sb.append("Last chat message: ").append(quick);if(quickAction.length()>0){if(sb.length()>0)sb.append("\n");sb.append("Child action: ").append(quickAction);}if(parent.length()>0){if(sb.length()>0)sb.append("\n");sb.append("Last parent message: ").append(parent);}if(seen.length()>0){if(sb.length()>0)sb.append("\n");sb.append("Parent message: ").append(seen);}if(reply.length()>0){if(sb.length()>0)sb.append("\n");sb.append("Last child reply: ").append(reply);}if(sent.length()>0){if(sb.length()>0)sb.append("\n");sb.append("Last child chat: ").append(sent);}if(history.length()>0&&!history.startsWith("No chat")){if(sb.length()>0)sb.append("\n\n");sb.append("Recent messages:\n").append(history);}return sb.toString();}
-    String childAudioStatus(){String ts=getSharedPreferences("p",0).getString("lastChildAudioMessage","");if(ts.length()==0)return "No child audio message ready.";return "Child audio message ready: "+ts;}
-    void showFullScreen(String title,String text,boolean blocking){try{Intent i=new Intent(this, com.enigma.familylinklite.AttentionActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);i.putExtra("title",title);i.putExtra("text",text);i.putExtra("blocking",blocking);i.putExtra("reason",title);startActivity(i);}catch(Exception ignored){}}
-    void closeAttentionAndReturnHome(String title,String text){sendBroadcast(new Intent("com.enigma.familylinklite.CLOSE_ATTENTION"));try{Intent i=new Intent(this,com.enigma.familylinklite.AttentionActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);i.putExtra("unlocked",true);i.putExtra("title",title);i.putExtra("text",text);i.putExtra("blocking",false);startActivity(i);}catch(Exception ignored){}}
-    String applyProfile(String value){String profile=value==null?"":value.trim();SharedPreferences.Editor ed=getSharedPreferences("rules",0).edit();long now=System.currentTimeMillis();if(profile.equals("homework")){ed.putString("active_profile","homework").putLong("profile_until",now+2L*60L*60L*1000L).apply();showCommandNotification("Homework mode", "Homework mode active. Entertainment apps can be blocked in the next rules update.");return "Homework profile active";}if(profile.equals("bedtime")){ed.putString("active_profile","bedtime").putLong("profile_until",now+8L*60L*60L*1000L).putLong("lock_until",now+8L*60L*60L*1000L).putString("lock_mode","bedtime").apply();showCommandNotification("Bedtime mode", "Bedtime mode active.");return "Bedtime profile active";}if(profile.equals("free_time")){return removeAllLimitations("free time profile");}return "Unknown profile";}
-
-    String lockNow(String reason){try{DevicePolicyManager dpm=(DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);ComponentName admin=new ComponentName(this,AdminReceiver.class);if(dpm!=null&&dpm.isAdminActive(admin)){dpm.lockNow();broadcast("Screen locked: "+reason);return "Screen locked";}showCommandNotification("Device admin needed", "Enable Device Admin for real screen lock.");return "Device admin not enabled; cannot lock screen";}catch(Exception e){return "Lock failed: "+e.getMessage();}}
-
-    void showIncomingCall(){try{Intent i=new Intent(this, com.enigma.familylinklite.calls.CallActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);i.putExtra("mode","incoming");i.putExtra("parent",getSharedPreferences("p",0).getString("parentName","Parent"));startActivity(i);}catch(Exception ignored){}}
-    String handleVolumeCommand(String value){try{String stream="media";int percent=50;String mode="set";if(value!=null&&value.contains("|")){String[] p=value.split("\\|");if(p.length>0)stream=p[0];if(p.length>1&&p[1].length()>0)percent=Integer.parseInt(p[1]);if(p.length>2)mode=p[2];}else percent=Integer.parseInt(value);stream=normalStreamName(stream);percent=Math.max(0,Math.min(100,percent));SharedPreferences rules=getSharedPreferences("rules",0);if("mute".equalsIgnoreCase(mode)){enableStickyMute(stream);return "Mute enforced for "+stream+". Previous level saved.";}if("unmute".equalsIgnoreCase(mode)){int restored=disableStickyMute(stream);return "Mute removed for "+stream+". Restored previous level: "+restored+"%";}if("current".equalsIgnoreCase(mode)){int maxPct=rules.getInt("volume_max_"+stream,100);percent=Math.min(percent,Math.max(0,Math.min(100,maxPct)));setVol(stream,percent,true);return "Current volume "+stream+" set to "+percent+"%";}rules.edit().putInt("volume_max_"+stream,percent).apply();if(!rules.getBoolean("volume_muted_"+stream,false))setVol(stream,Math.min(currentVolumePercent(stream),percent),true);return "Volume "+stream+" "+mode+" set to "+percent+"%";}catch(Exception e){return "Volume command failed: "+e.getMessage();}}
-    String normalStreamName(String stream){if(stream==null)return "media";stream=stream.toLowerCase(java.util.Locale.US);if(stream.contains("call"))return "calls";if(stream.contains("notification"))return "notifications";if(stream.contains("system"))return "system";return "media";}
-    int streamId(String stream){stream=normalStreamName(stream);if(stream.contains("call"))return AudioManager.STREAM_VOICE_CALL;if(stream.contains("notification"))return AudioManager.STREAM_NOTIFICATION;if(stream.contains("system"))return AudioManager.STREAM_SYSTEM;return AudioManager.STREAM_MUSIC;}
-    int currentVolumePercent(String stream){try{AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int sid=streamId(stream);int max=Math.max(1,a.getStreamMaxVolume(sid));return Math.round(a.getStreamVolume(sid)*100f/max);}catch(Exception e){return 0;}}
-    void setVol(String stream,int percent,boolean unmute){AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int sid=streamId(stream);int max=a.getStreamMaxVolume(sid);int v=Math.max(0,Math.min(max,Math.round(max*percent/100f)));if(unmute){try{a.adjustStreamVolume(sid,AudioManager.ADJUST_UNMUTE,0);}catch(Exception ignored){}}a.setStreamVolume(sid,v,0);}
-    void enableStickyMute(String stream){stream=normalStreamName(stream);SharedPreferences rules=getSharedPreferences("rules",0);int current=currentVolumePercent(stream);int savedPrev=rules.getInt("volume_prev_"+stream,-1);int prev=current>0?current:(savedPrev>0?savedPrev:Math.max(1,rules.getInt("volume_max_"+stream,50)));rules.edit().putBoolean("volume_muted_"+stream,true).putInt("volume_prev_"+stream,prev).apply();AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int sid=streamId(stream);try{a.adjustStreamVolume(sid,AudioManager.ADJUST_MUTE,0);}catch(Exception ignored){}a.setStreamVolume(sid,0,0);broadcast("Mute enforced: "+stream);}
-    int disableStickyMute(String stream){stream=normalStreamName(stream);SharedPreferences rules=getSharedPreferences("rules",0);int prev=rules.getInt("volume_prev_"+stream,Math.max(1,rules.getInt("volume_max_"+stream,50)));int maxPct=rules.getInt("volume_max_"+stream,100);int restore=Math.max(0,Math.min(prev,maxPct));rules.edit().putBoolean("volume_muted_"+stream,false).apply();setVol(stream,restore,true);broadcast("Mute removed: "+stream+" restored to "+restore+"%");return restore;}
-    void startVolumeEnforcer(){if(volumeThread!=null&&volumeThread.isAlive())return;volumeThread=new Thread(()->{while(running){try{Thread.sleep(2500);}catch(Exception ignored){}try{enforceVolume("media");enforceVolume("calls");enforceVolume("notifications");enforceVolume("system");}catch(Exception ignored){}}},"Parental-LinkVolumeEnforcer");volumeThread.start();}
-    void enforceVolume(String stream){stream=normalStreamName(stream);SharedPreferences rules=getSharedPreferences("rules",0);AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int sid=streamId(stream);if(rules.getBoolean("volume_muted_"+stream,false)){int current=a.getStreamVolume(sid);boolean isMuted=false;try{isMuted=a.isStreamMute(sid);}catch(Exception ignored){}if(current>0||!isMuted){try{a.adjustStreamVolume(sid,AudioManager.ADJUST_MUTE,0);}catch(Exception ignored){}a.setStreamVolume(sid,0,0);broadcast("Mute restored by parent rule: "+stream);}return;}int maxPct=rules.getInt("volume_max_"+stream,-1);if(maxPct<0)return;int max=a.getStreamMaxVolume(sid);int current=a.getStreamVolume(sid);int allowed=Math.max(0,Math.min(max,Math.round(max*maxPct/100f)));if(current>allowed){a.setStreamVolume(sid,allowed,0);broadcast("Volume reduced to parent maximum: "+stream+" "+maxPct+"%");}}
-    int batteryPercent(){try{IntentFilter f=new IntentFilter(Intent.ACTION_BATTERY_CHANGED);Intent i=registerReceiver(null,f);if(i==null)return -1;int level=i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);int scale=i.getIntExtra(BatteryManager.EXTRA_SCALE,-1);if(level<0||scale<=0)return -1;return Math.round(level*100f/scale);}catch(Exception e){return -1;}}
-    boolean isCharging(){try{Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));if(i==null)return false;int st=i.getIntExtra(BatteryManager.EXTRA_STATUS,-1);return st==BatteryManager.BATTERY_STATUS_CHARGING||st==BatteryManager.BATTERY_STATUS_FULL;}catch(Exception e){return false;}}
-    int wifiBars(){try{WifiManager wm=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);if(wm==null||wm.getConnectionInfo()==null)return -1;int rssi=wm.getConnectionInfo().getRssi();int level=WifiManager.calculateSignalLevel(rssi,4);return Math.max(0,Math.min(3,level));}catch(Exception e){return -1;}}
-    boolean hasOverlayPermission(){try{if(Build.VERSION.SDK_INT<23)return true;if(android.provider.Settings.canDrawOverlays(this))return true;AppOpsManager a=(AppOpsManager)getSystemService(APP_OPS_SERVICE);if(a!=null){int mode=a.checkOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,android.os.Process.myUid(),getPackageName());return mode==AppOpsManager.MODE_ALLOWED;}}catch(Exception ignored){}return false;}
-    boolean hasNotificationPermission(){try{return Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;}catch(Exception ignored){return false;}}
-    boolean hasCameraPermission(){try{return Build.VERSION.SDK_INT<23||checkSelfPermission(android.Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}catch(Exception ignored){return false;}}
-    boolean hasMicrophonePermission(){try{return Build.VERSION.SDK_INT<23||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}catch(Exception ignored){return false;}}
-    boolean hasBatteryUnrestricted(){try{PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);return pm!=null&&pm.isIgnoringBatteryOptimizations(getPackageName());}catch(Exception ignored){return false;}}
-    String permissionStatus(){boolean admin=false,usage=false,access=false,notif=false,camera=false,microphone=false,overlay=false,dndPolicy=false,battery=false;try{DevicePolicyManager dpm=(DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);admin=dpm!=null&&dpm.isAdminActive(new ComponentName(this,AdminReceiver.class));}catch(Exception ignored){}try{AppOpsManager a=(AppOpsManager)getSystemService(APP_OPS_SERVICE);usage=a.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),getPackageName())==AppOpsManager.MODE_ALLOWED;}catch(Exception ignored){}try{String enabled=android.provider.Settings.Secure.getString(getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);access=enabled!=null&&enabled.toLowerCase(java.util.Locale.US).contains(getPackageName().toLowerCase(java.util.Locale.US));}catch(Exception ignored){}notif=hasNotificationPermission();camera=hasCameraPermission();microphone=hasMicrophonePermission();overlay=hasOverlayPermission();try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);dndPolicy=nm!=null&&nm.isNotificationPolicyAccessGranted();}catch(Exception ignored){}battery=hasBatteryUnrestricted();return "admin="+admin+",usage="+usage+",accessibility="+access+",notifications="+notif+",camera="+camera+",microphone="+microphone+",overlay="+overlay+",dndPolicy="+dndPolicy+",battery="+battery;}
-    String dndStatus(){try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);int filter=nm.getCurrentInterruptionFilter();boolean access=nm.isNotificationPolicyAccessGranted();String label="unknown";if(filter==NotificationManager.INTERRUPTION_FILTER_ALL)label="OFF";else if(filter==NotificationManager.INTERRUPTION_FILTER_PRIORITY||filter==NotificationManager.INTERRUPTION_FILTER_ALARMS||filter==NotificationManager.INTERRUPTION_FILTER_NONE)label="ON";return label+" / policy access "+(access?"yes":"no");}catch(Exception e){return "unknown";}}
-    String allowPingThroughDnd(){try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(nm==null)return "DND service unavailable";if(!nm.isNotificationPolicyAccessGranted())return "DND policy access missing";previousDndFilter=nm.getCurrentInterruptionFilter();nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);getSharedPreferences("rules",0).edit().putInt("previous_dnd_filter",previousDndFilter).apply();return "DND temporarily opened for ping";}catch(Exception e){return "DND change failed: "+e.getMessage();}}
-    String restoreDndFilter(){try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(nm==null)return "DND service unavailable";int saved=getSharedPreferences("rules",0).getInt("previous_dnd_filter",previousDndFilter);if(nm.isNotificationPolicyAccessGranted()&&saved>0){nm.setInterruptionFilter(saved);getSharedPreferences("rules",0).edit().remove("previous_dnd_filter").apply();previousDndFilter=-1;return "DND restored";}return "DND restore skipped";}catch(Exception e){return "DND restore failed: "+e.getMessage();}}
-    void requestParentUnlock(String reason){
-        SharedPreferences p=getSharedPreferences("rules",0);
-        long now=System.currentTimeMillis();
-        long snoozeUntil=p.getLong("ask_parent_snooze_until",0);
-        if(snoozeUntil>now){
-            long mins=Math.max(1,(snoozeUntil-now+59999)/60000);
-            broadcast("Ask Parent snoozed for "+mins+" min");
-            showCommandNotification("Ask Parent paused", "Ask again in "+mins+" min.");
-            return;
-        }
-        long last=p.getLong("last_unlock_request",0);
-        String cleanReason=(reason==null||reason.trim().length()==0)?"limitation":reason.trim();
-        if(now-last<5*60*1000L){
-            broadcast("Unlock request already sent recently");
-            showCommandNotification("Unlock request pending", "Your parent was already notified. Try again later.");
-            return;
-        }
-        p.edit().putLong("last_unlock_request",now).putString("last_unlock_reason",cleanReason).apply();
-        showCommandNotification("Unlock requested", "Child asks to unlock: "+cleanReason);
-        broadcast("Child requested unlock: "+cleanReason);
+    private ParentAccess access;
+    public void onCreate() {
+        super.onCreate();
+        access = new ParentAccess(this);
+        createChannel();
     }
 
-    void setMediaVol(int percent){AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int max=a.getStreamMaxVolume(AudioManager.STREAM_MUSIC);int v=Math.max(0,Math.min(max,Math.round(max*percent/100f)));a.setStreamVolume(AudioManager.STREAM_MUSIC,v,0);}
-    void startAlarm(){alarm=true;getSharedPreferences("rules",0).edit().putBoolean("ping_active",true).apply();allowPingThroughDnd();try{AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);int maxMusic=a.getStreamMaxVolume(AudioManager.STREAM_MUSIC);int maxAlarm=a.getStreamMaxVolume(AudioManager.STREAM_ALARM);int targetMusic=Math.max(1,Math.round(maxMusic*0.85f));int targetAlarm=Math.max(1,Math.round(maxAlarm*0.85f));a.adjustStreamVolume(AudioManager.STREAM_MUSIC,AudioManager.ADJUST_UNMUTE,0);a.adjustStreamVolume(AudioManager.STREAM_ALARM,AudioManager.ADJUST_UNMUTE,0);a.setStreamVolume(AudioManager.STREAM_MUSIC,targetMusic,0);a.setStreamVolume(AudioManager.STREAM_ALARM,targetAlarm,0);}catch(Exception ignored){}if(tone==null)tone=new ToneGenerator(AudioManager.STREAM_ALARM,80);showCommandNotification("Parent is pinging", "The tablet is playing a softer attention chime. Stop it from the tablet or parent phone.");try{Intent pi=new Intent(this, com.enigma.familylinklite.PingActivity.class);pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(pi);}catch(Exception ignored){}new Thread(()->{while(alarm){try{tone.startTone(ToneGenerator.TONE_PROP_PROMPT,450);Thread.sleep(2600);}catch(Exception ignored){}}},"Parental-LinkPingChime").start();}
-    void stopAlarm(){alarm=false;getSharedPreferences("rules",0).edit().putBoolean("ping_active",false).apply();if(tone!=null)tone.stopTone();restoreDndFilter();}
-    String currentApp(){String pkg=currentPackage();if(pkg.length()==0||isExcludedUsagePackage(pkg))return "Unavailable";try{PackageManager pm=getPackageManager();ApplicationInfo ai=pm.getApplicationInfo(pkg,0);String category=appCategory(ai);return pm.getApplicationLabel(ai).toString()+" ("+pkg+")"+(category.length()>0?" ["+category+"]":"");}catch(Exception e){return pkg;}}
-    String appCategory(ApplicationInfo ai){if(ai==null||Build.VERSION.SDK_INT<26)return "";switch(ai.category){case ApplicationInfo.CATEGORY_GAME:return "Game";case ApplicationInfo.CATEGORY_AUDIO:return "Audio";case ApplicationInfo.CATEGORY_VIDEO:return "Video";case ApplicationInfo.CATEGORY_IMAGE:return "Image";case ApplicationInfo.CATEGORY_SOCIAL:return "Social";case ApplicationInfo.CATEGORY_NEWS:return "News";case ApplicationInfo.CATEGORY_MAPS:return "Maps";case ApplicationInfo.CATEGORY_PRODUCTIVITY:return "Productivity";default:return "App";}}
-    void rememberReturnPackage(String candidate){try{String pkg=candidate==null||candidate.length()==0?currentPackage():candidate;if(pkg==null||pkg.length()==0||isExcludedUsagePackage(pkg))return;getSharedPreferences("rules",0).edit().putString("return_to_package",pkg).apply();}catch(Exception ignored){}}
-    boolean deviceActivelyUsable(){try{long lockUntil=getSharedPreferences("rules",0).getLong("lock_until",0);if(lockUntil>System.currentTimeMillis())return false;PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);if(pm!=null&&!pm.isInteractive())return false;KeyguardManager km=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(km!=null&&km.isDeviceLocked())return false;return true;}catch(Exception e){return true;}}
-    boolean isScreenOffEvent(int type){return type==UsageEvents.Event.SCREEN_NON_INTERACTIVE||type==UsageEvents.Event.KEYGUARD_SHOWN;}
-    boolean isScreenOnEvent(int type){return type==UsageEvents.Event.SCREEN_INTERACTIVE||type==UsageEvents.Event.KEYGUARD_HIDDEN;}
-    boolean isForegroundEvent(int type){return type==UsageEvents.Event.MOVE_TO_FOREGROUND||type==UsageEvents.Event.ACTIVITY_RESUMED;}
-    boolean isBackgroundEvent(int type){return type==UsageEvents.Event.MOVE_TO_BACKGROUND||type==UsageEvents.Event.ACTIVITY_PAUSED||type==UsageEvents.Event.ACTIVITY_STOPPED;}
-    void addUsageInterval(Map<String,Long> totals,String pkg,long start,long end){if(pkg==null||pkg.length()==0||isExcludedUsagePackage(pkg)||end<=start)return;long old=totals.containsKey(pkg)?totals.get(pkg):0;totals.put(pkg,old+(end-start));}
-    String currentPackage(){try{if(!deviceActivelyUsable())return "";UsageStatsManager us=(UsageStatsManager)getSystemService(USAGE_STATS_SERVICE);long end=System.currentTimeMillis();long start=end-30L*60L*1000L;UsageEvents events=us.queryEvents(start,end);UsageEvents.Event ev=new UsageEvents.Event();String last="";long lastTime=0;while(events.hasNextEvent()){events.getNextEvent(ev);int type=ev.getEventType();if(isForegroundEvent(type)){String pkg=ev.getPackageName();if(pkg!=null&&pkg.length()>0&&ev.getTimeStamp()>lastTime){lastTime=ev.getTimeStamp();last=pkg;}}else if(isScreenOffEvent(type)){last="";lastTime=ev.getTimeStamp();}}if(last!=null&&last.length()>0)return last;List<UsageStats> stats=us.queryUsageStats(UsageStatsManager.INTERVAL_DAILY,start,end);if(stats!=null){for(UsageStats st:stats){if(st==null||st.getPackageName()==null)continue;if(st.getLastTimeUsed()>lastTime){lastTime=st.getLastTimeUsed();last=st.getPackageName();}}}return last==null?"":last;}catch(Exception e){return "";}}
-    String usageToday(){try{UsageStatsManager us=(UsageStatsManager)getSystemService(USAGE_STATS_SERVICE);Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);long startDay=c.getTimeInMillis();long now=System.currentTimeMillis();UsageEvents events=us.queryEvents(startDay,now);UsageEvents.Event ev=new UsageEvents.Event();Map<String,Long> totals=new HashMap<>();String current="";long currentStart=0;boolean usable=true;while(events.hasNextEvent()){events.getNextEvent(ev);int type=ev.getEventType();long t=ev.getTimeStamp();if(isScreenOffEvent(type)){if(current.length()>0&&usable)addUsageInterval(totals,current,currentStart,t);current="";currentStart=0;usable=false;continue;}if(isScreenOnEvent(type)){usable=true;current="";currentStart=0;continue;}if(isForegroundEvent(type)){if(current.length()>0&&usable)addUsageInterval(totals,current,currentStart,t);current=ev.getPackageName()==null?"":ev.getPackageName();currentStart=t;continue;}if(isBackgroundEvent(type)&&current.length()>0&&current.equals(ev.getPackageName())){if(usable)addUsageInterval(totals,current,currentStart,t);current="";currentStart=0;}}if(current.length()>0&&usable&&deviceActivelyUsable())addUsageInterval(totals,current,currentStart,now);PackageManager pm=getPackageManager();List<Map.Entry<String,Long>> entries=new ArrayList<>(totals.entrySet());entries.sort((a,b)->Long.compare(b.getValue(),a.getValue()));StringBuilder rows=new StringBuilder();long total=0;int n=0;for(Map.Entry<String,Long> entry:entries){long mins=entry.getValue()/60000;if(mins<1)continue;total+=mins;String name=entry.getKey();try{ApplicationInfo ai=pm.getApplicationInfo(entry.getKey(),0);name=pm.getApplicationLabel(ai).toString();}catch(Exception ignored){}rows.append(name.replace("|"," ")).append(": ").append(mins).append(" min\n");if(++n>=20)break;}StringBuilder sb=new StringBuilder("VERSION: "+APP_VERSION+"\nPROTOCOL: "+PROTOCOL_VERSION+"\nCAPABILITIES: "+CAPABILITIES+"\nPERMISSIONS: "+permissionStatus()+"\nDND: "+dndStatus()+"\nBATTERY: "+batteryPercent()+"\nCHARGING: "+isCharging()+"\nWIFI_BARS: "+wifiBars()+"\nACTIVE_USAGE: "+deviceActivelyUsable()+"\n"+childRemovalStatusLines()+unlockRequestStatusLines()+"CURRENT_APP: "+currentApp()+"\nUSAGE_TOTAL_MINUTES: "+total+"\nUsage today:\n");if(n==0)sb.append("No active app usage found. Enable Usage Access on the tablet if this looks wrong.\n");else sb.append(rows);return sb.toString();}catch(Exception e){return "Usage access not granted or unavailable: "+e.getMessage();}}
-    boolean isExcludedUsagePackage(String pkg){if(pkg==null||pkg.length()==0)return true;if(pkg.equals(getPackageName()))return true;return launcherPackages().contains(pkg);}
+    public void onDestroy() {
+        running = false;
+        try {
+            watchdogHandler.removeCallbacksAndMessages(null);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (serverSocket != null)
+                serverSocket.close();
+        } catch (Exception ignored) {
+        }
+        childSound.stopAlarm();
+        releaseLocks();
+        ChildServerWatchdogReceiver.schedule(this, "service_destroyed");
+        super.onDestroy();
+    }
 
-    Set<String> launcherPackages(){Set<String> out=new HashSet<>();try{Intent home=new Intent(Intent.ACTION_MAIN);home.addCategory(Intent.CATEGORY_HOME);List<ResolveInfo> infos=getPackageManager().queryIntentActivities(home,0);if(infos!=null){for(ResolveInfo ri:infos){if(ri!=null&&ri.activityInfo!=null&&ri.activityInfo.packageName!=null)out.add(ri.activityInfo.packageName);}}}catch(Exception ignored){}return out;}
-    String encrypt(String plain)throws Exception{return CryptoUtils.encryptAesGcm(key, plain);}
-    String decrypt(String data)throws Exception{return CryptoUtils.decryptAesGcm(key, data);}
-    void createChannel(){if(Build.VERSION.SDK_INT>=26){NotificationChannel ch=new NotificationChannel(CHANNEL,"Parental-Link Child Supervision",NotificationManager.IMPORTANCE_DEFAULT);ch.setDescription("Keeps the child app connected to parent commands");ch.setShowBadge(false);getSystemService(NotificationManager.class).createNotificationChannel(ch);}}
-    String childNotificationText(String reason){String parent=getSharedPreferences("p",0).getString("parentName","Parent Control");String why=reason==null||reason.length()==0?"listening":"listening - "+reason;return "Connected to "+parent+" and "+why+". Keep this visible so parent commands arrive.";}
-    Notification notification(String title,String text){Intent i=new Intent(this,MainActivity.class);PendingIntent pi=PendingIntent.getActivity(this,0,i,PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=new Notification.Builder(this,CHANNEL).setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setSmallIcon(R.drawable.ic_notification_link).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE).setPriority(Notification.PRIORITY_HIGH);if(Build.VERSION.SDK_INT>=31)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);Notification n=b.build();n.flags|=Notification.FLAG_ONGOING_EVENT|Notification.FLAG_NO_CLEAR;return n;}
-    String getAppIconBase64(String pkg){
-        if(pkg==null||pkg.trim().length()==0)return "NOT_FOUND";
-        try{
-            PackageManager pm=getPackageManager();
-            ApplicationInfo ai=pm.getApplicationInfo(pkg.trim(),0);
-            android.graphics.drawable.Drawable d=ai.loadIcon(pm);
-            if(d==null)return "NOT_FOUND";
-            int size=72;
-            Bitmap bmp=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);
-            d.setBounds(0,0,size,size);
+    public void onTaskRemoved(Intent rootIntent) {
+        ChildServerWatchdogReceiver.schedule(this, "task_removed");
+        super.onTaskRemoved(rootIntent);
+    }
+
+    void startForegroundCompat(int id, Notification n) {
+        if (Build.VERSION.SDK_INT >= 29)
+            startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        else
+            startForeground(id, n);
+    }
+
+    void startWatchdog() {
+        if (watchdogTick != null)
+            return;
+        watchdogTick = () -> {
+            try {
+                getSharedPreferences("p", 0)
+                    .edit()
+                    .putLong("childServerLastAlive", System.currentTimeMillis())
+                    .apply();
+                ChildServerWatchdogReceiver.schedule(this, "watchdog_tick");
+            } catch (Exception ignored) {
+            }
+            watchdogHandler.postDelayed(watchdogTick, 5L * 60L * 1000L);
+        };
+        watchdogTick.run();
+    }
+
+    void acquireLocks() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Parental-LinkWifiLock");
+            wifiLock.setReferenceCounted(false);
+            wifiLock.acquire();
+        } catch (Exception e) {
+            broadcast("Wi-Fi lock unavailable: " + e.getMessage());
+        }
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Parental-Link:ChildServer");
+            wakeLock.setReferenceCounted(false);
+            wakeLock.acquire();
+        } catch (Exception e) {
+            broadcast("Wake lock unavailable: " + e.getMessage());
+        }
+    }
+
+    void releaseLocks() {
+        try {
+            if (wifiLock != null && wifiLock.isHeld())
+                wifiLock.release();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (wakeLock != null && wakeLock.isHeld())
+                wakeLock.release();
+        } catch (Exception ignored) {
+        }
+    }
+
+    void runServer() {
+        try {
+            serverSocket = new ServerSocket();
+            serverSocket.setReuseAddress(true);
+            serverSocket.bind(new InetSocketAddress(PORT));
+            broadcast("Server running in background on port " + PORT);
+            while (running) {
+                Socket s = serverSocket.accept();
+                handleSocket(s);
+            }
+        } catch (BindException e) {
+            broadcast("Server already active on port " + PORT + ". Force stop the app if commands fail.");
+        } catch (Exception e) {
+            if (running)
+                broadcast("Server stopped: " + e.getMessage());
+        }
+    }
+
+    void handleSocket(Socket s) {
+        String ip = "";
+        try {
+            s.setSoTimeout(5000);
+            ip = s.getInetAddress().getHostAddress();
+            Long until = blockedIps.get(ip);
+            if (until != null && until > System.currentTimeMillis()) {
+                s.close();
+                return;
+            }
+            BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
+            String line = r.readLine();
+            PrintWriter w = new PrintWriter(s.getOutputStream(), true);
+            if (line != null && line.startsWith("PAIR|")) {
+                w.println(primaryPairing.handlePair(line, ip));
+                s.close();
+                return;
+            }
+            w.println(access.reply(line));
+            s.close();
+        } catch (Exception e) {
+            try {
+                s.close();
+            } catch (Exception ignored) {
+            }
+            broadcast("Rejected invalid command");
+        }
+    }
+
+    String encrypt(String plain) throws Exception {
+        return CryptoUtils.encryptAesGcm(key, plain);
+    }
+
+    String decrypt(String data) throws Exception {
+        return CryptoUtils.decryptAesGcm(key, data);
+    }
+
+    void createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(
+                CHANNEL, "Parental-Link Child Supervision", NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription("Keeps the child app connected to parent commands");
+            ch.setShowBadge(false);
+            getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        }
+    }
+
+    String childNotificationText(String reason) {
+        String parent = getSharedPreferences("p", 0).getString("parentName", "Parent Control");
+        String why = reason == null || reason.length() == 0 ? "listening" : "listening - " + reason;
+        return "Connected to " + parent + " and " + why + ". Keep this visible so parent commands arrive.";
+    }
+
+    Notification notification(String title, String text) {
+        Intent i = new Intent(this, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(this, CHANNEL)
+                                     .setContentTitle(title)
+                                     .setContentText(text)
+                                     .setStyle(new Notification.BigTextStyle().bigText(text))
+                                     .setSmallIcon(R.drawable.ic_notification_link)
+                                     .setContentIntent(pi)
+                                     .setOngoing(true)
+                                     .setOnlyAlertOnce(true)
+                                     .setCategory(Notification.CATEGORY_SERVICE)
+                                     .setPriority(Notification.PRIORITY_HIGH);
+        if (Build.VERSION.SDK_INT >= 31)
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        Notification n = b.build();
+        n.flags |= Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR;
+        return n;
+    }
+
+    String getAppIconBase64(String pkg) {
+        if (pkg == null || pkg.trim().length() == 0)
+            return "NOT_FOUND";
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg.trim(), 0);
+            android.graphics.drawable.Drawable d = ai.loadIcon(pm);
+            if (d == null)
+                return "NOT_FOUND";
+            int size = 72;
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            d.setBounds(0, 0, size, size);
             d.draw(canvas);
-            ByteArrayOutputStream baos=new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.PNG,85,baos);
-            return "ICON:"+Base64.getEncoder().encodeToString(baos.toByteArray());
-        }catch(Exception e){
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 85, baos);
+            return "ICON:" + Base64.getEncoder().encodeToString(baos.toByteArray());
+        } catch (Exception e) {
             return "NOT_FOUND";
         }
     }
-    public static String calculateDailyOfflineChallenge(String deviceId, String masterPassword) {
+
+    public static String offlineCode(String primaryKey) {
+        if (primaryKey == null || primaryKey.isEmpty())
+            return "";
+        return calculateDailyOfflineChallenge("offline-v2", primaryKey);
+    }
+    private static String calculateDailyOfflineChallenge(String deviceId, String masterPassword) {
         try {
             java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US);
             String dateStr = sdf.format(new java.util.Date());
-            String input = (deviceId == null ? "" : deviceId) + ":" + dateStr + ":" + (masterPassword == null ? "" : masterPassword);
+            String input = (deviceId == null ? "" : deviceId) + ":" + dateStr + ":"
+                + (masterPassword == null ? "" : masterPassword);
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
             byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
-            int num = ((hash[0] & 0x7F) << 24) | ((hash[1] & 0xFF) << 16) | ((hash[2] & 0xFF) << 8) | (hash[3] & 0xFF);
+            int num = ((hash[0] & 0x7F) << 24) | ((hash[1] & 0xFF) << 16) | ((hash[2] & 0xFF) << 8)
+                | (hash[3] & 0xFF);
             return String.format(java.util.Locale.US, "%06d", Math.abs(num % 1000000));
         } catch (Exception e) {
-            return "123456";
+            return "";
         }
     }
+
     String verifyOfflineChallenge(String code) {
-        if (code == null || code.trim().length() == 0) return "NO|empty-code";
+        if (code == null || code.trim().length() == 0)
+            return "NO|empty-code";
         SharedPreferences p = getSharedPreferences("p", 0);
-        String deviceId = p.getString("localDeviceId", "");
-        String pass = p.getString("parentPassword", p.getString("masterPassword", ""));
-        String currentExpected = calculateDailyOfflineChallenge(deviceId, pass);
+        String currentExpected = offlineCode(Credentials.read(p, "key"));
         if (code.trim().equals(currentExpected)) {
-            removeAllLimitations("offline emergency challenge");
+            childRestrictions.removeAllLimitations("offline emergency challenge");
             broadcast("Emergency offline challenge accepted! Limitations cleared.");
             return "OK|emergency-challenge-accepted";
         }
         return "NO|invalid-challenge";
     }
-    void showCommandNotification(String title,String text){NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);nm.notify(2,new Notification.Builder(this,CHANNEL).setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setSmallIcon(R.drawable.ic_notification_link).build());broadcast(title+": "+text);}
-    void broadcast(String s){sendBroadcast(new Intent("com.enigma.familylinklite.LOG").putExtra("msg",s));}
+
+    void showCommandNotification(String title, String text) {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        nm.notify(2,
+            new Notification.Builder(this, CHANNEL)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_notification_link)
+                .build());
+        broadcast(title + ": " + text);
+    }
+
+    void broadcast(String s) {
+        sendBroadcast(new Intent("com.enigma.familylinklite.LOG").putExtra("msg", s));
+    }
 }

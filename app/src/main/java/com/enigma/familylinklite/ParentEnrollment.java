@@ -1,203 +1,338 @@
 package com.enigma.familylinklite;
-
-import android.app.*;
-import android.content.*;
-import android.graphics.*;
-import android.media.*;
-import android.net.*;
-import android.os.*;
-import android.text.*;
-import android.view.*;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.text.InputType;
 import android.widget.*;
 import com.enigma.familylinklite.devices.ChildDevice;
+import com.enigma.familylinklite.network.CommandClient;
+import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.storage.DeviceStore;
-import com.enigma.familylinklite.ui.UiFactory;
-import com.google.zxing.*;
-import java.io.*;
-import java.net.*;
-import java.security.*;
 import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
-import javax.crypto.*;
-import javax.crypto.spec.*;
-import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
+import org.json.JSONObject;
 
 final class ParentEnrollment {
     private final MainActivity host;
-
+    private ChildDevice selected;
+    private String request;
+    private long expires;
+    private boolean scanning;
     ParentEnrollment(MainActivity host) {
         this.host = host;
     }
-
+    private SharedPreferences prefs() {
+        return host.getSharedPreferences("p", 0);
+    }
+    boolean secondary() {
+        return "second_parent".equals(prefs().getString("parentRole", ""));
+    }
     void showAddParentScaffold() {
-        SharedPreferences p = host.getSharedPreferences("p", 0);
-        String masterPw = host.parentLock.parentMasterPassword();
-        if (masterPw.length() == 0) {
-            showAddParentScaffoldUnlocked();
+        if (secondary()) {
+            join();
             return;
         }
-        EditText input = host.activityViews.oneLine("Master password");
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(8)});
+        String master = host.parentLock.parentMasterPassword();
+        if (master.isEmpty()) {
+            host.parentLock.showParentAppLock();
+            return;
+        }
+        EditText pin = pinField("Parent PIN");
         new AlertDialog.Builder(host)
-                .setTitle("Enter Master Password")
-                .setMessage(
-                        "For security, generating a 2nd parent invite strictly requires validating your master password.")
-                .setView(input)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Verify",
-                        (d, w) -> {
-                            String entered = input.getText().toString().trim();
-                            if (entered.equals(masterPw)) {
-                                showAddParentScaffoldUnlocked();
-                            } else {
-                                host.toast("Incorrect master password");
-                            }
-                        })
-                .show();
+            .setTitle("Manage second parent")
+            .setView(pin)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue",
+                (d, w) -> {
+                    if (master.equals(pin.getText().toString()))
+                        showAddParentScaffoldUnlocked();
+                    else
+                        host.toast("Incorrect parent PIN");
+                })
+            .show();
     }
-
+    private EditText pinField(String hint) {
+        EditText edit = host.activityViews.oneLine(hint);
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        return edit;
+    }
     void showAddParentScaffoldUnlocked() {
-        host.activityViews.base("Add parent");
-        host.currentScreen = "add_parent";
-        SharedPreferences p = host.getSharedPreferences("p", 0);
-        String invite = addParentInvitePayload();
+        if (secondary())
+            return;
         List<ChildDevice> devices = DeviceStore.getAllDevices(host);
-        host.root.addView(host.activityViews.tv("Add 2nd Parent", 20));
-        host.root.addView(UiFactory.mutedText(host,
-                "Scan this QR on the 2nd parent phone. All " + devices.size()
-                        + " child devices will be imported. When child tablets connect to this phone, they will automatically pair with the 2nd parent over Wi-Fi.",
-                14));
-        ImageView qr = new ImageView(host);
-        qr.setAdjustViewBounds(true);
-        qr.setImageBitmap(host.networkTools.qrBitmap(invite, 260));
-        LinearLayout.LayoutParams qlp =
-                new LinearLayout.LayoutParams(UiFactory.dp(host, 260), UiFactory.dp(host, 260));
-        qlp.gravity = Gravity.CENTER_HORIZONTAL;
-        host.root.addView(qr, qlp);
-        host.root.addView(host.activityViews.tv("Parent: " + p.getString("parentName", "Parent Control")
-                        + "\nChildren included: " + devices.size()
-                        + "\nInvite token: " + p.getString("secondParentPendingToken", ""),
-                13));
-        Button mark = host.activityViews.btn("Keep invite active in background");
-        Button back = host.activityViews.btn("Back to Devices");
-        host.root.addView(mark);
-        host.root.addView(back);
-        mark.setOnClickListener(v -> {
-            p.edit().putBoolean("secondParentSetupPending", true)
-                    .putLong("secondParentSetupAt", System.currentTimeMillis())
-                    .apply();
-            host.addLog("Security", "Info", "Second-parent invite active",
-                    "Automatic handshakes will proceed as children connect");
-            host.toast("2nd parent invite active");
-            host.deviceHub.showHomeScreen();
-        });
-        back.setOnClickListener(v -> host.deviceHub.showDevicesScreen());
-    }
-
-    String addParentInvitePayload() {
-        SharedPreferences p = host.getSharedPreferences("p", 0);
-        String p1Id = p.getString("localDeviceId", "");
-        String p1Name = p.getString("parentName", "Parent Control");
-        String p1Ip = host.networkTools.getIp();
-        String token = UUID.randomUUID().toString().substring(0, 8);
-        String p2Fp = "p2-" + UUID.randomUUID().toString().substring(0, 12);
-        String masterPass = p.getString("parentPassword", p.getString("masterPassword", ""));
-        p.edit().putString("secondParentPendingToken", token)
-                .putString("secondParentPendingId", "")
-                .putString("registeredSecondParentFingerprint", p2Fp)
-                .putString("registeredSecondParentName", "2nd Parent")
-                .putBoolean("secondParentSetupPending", true)
-                .putLong("secondParentSetupAt", System.currentTimeMillis())
-                .apply();
-        List<ChildDevice> devices = DeviceStore.getAllDevices(host);
-        JSONArray arr = new JSONArray();
-        for (ChildDevice d : devices) {
-            if (d != null) {
-                JSONObject j = new JSONObject();
-                try {
-                    j.put("id", d.id);
-                    j.put("name", d.nickname);
-                    j.put("icon", d.icon);
-                    j.put("ip", d.ip);
-                    j.put("token", token);
-                    if (d.parentKeyBase64 != null && d.parentKeyBase64.length() > 0) {
-                        j.put("key", d.parentKeyBase64);
-                    }
-                } catch (Exception ignored) {
-                }
-                arr.put(j);
-            }
+        if (devices.isEmpty()) {
+            host.toast("Pair a child first");
+            return;
         }
-        return "family-link://add-parent?p1Id=" + Uri.encode(p1Id) + "&p1Name=" + Uri.encode(p1Name)
-                + "&p1Ip=" + Uri.encode(p1Ip) + "&p2Fp=" + Uri.encode(p2Fp)
-                + "&masterPass=" + Uri.encode(masterPass) + "&token=" + Uri.encode(token)
-                + "&devices=" + Uri.encode(arr.toString()) + "&created=" + System.currentTimeMillis();
-    }
-
-    void handleAddParentInvite(Uri u) {
-        String fromName = u.getQueryParameter("p1Name");
-        if (fromName == null)
-            fromName = u.getQueryParameter("fromName");
-        String fromId = u.getQueryParameter("p1Id");
-        if (fromId == null)
-            fromId = u.getQueryParameter("fromId");
-        String token = u.getQueryParameter("token");
-        String p2Fp = u.getQueryParameter("p2Fp");
-        String masterPass = u.getQueryParameter("masterPass");
-        String rawDevices = u.getQueryParameter("devices");
-        SharedPreferences p = host.getSharedPreferences("p", 0);
-        String assignedFp = (p2Fp != null && p2Fp.length() > 0)
-                ? p2Fp
-                : ("p2-" + UUID.randomUUID().toString().substring(0, 12));
-        SharedPreferences.Editor pe =
-                p.edit().putString("invitingParentName", fromName == null ? "Parent 1" : fromName)
-                        .putString("invitingParentId", fromId == null ? "" : fromId)
-                        .putString("importedInviteToken", token == null ? "" : token)
-                        .putString("localDeviceId", assignedFp)
-                        .putString("parentRole", "second_parent")
-                        .putString("role", "parent")
-                        .putBoolean("secondParentInviteImported", true);
-        if (masterPass != null && masterPass.length() > 0) {
-            pe.putString("parentPassword", masterPass)
-                    .putString("masterPassword", masterPass)
-                    .putBoolean("masterPasswordSet", true);
+        String[] names = new String[devices.size()];
+        for (int i = 0; i < names.length; i++) {
+            ChildDevice c = devices.get(i);
+            names[i] =
+                c.nickname + " • " + prefs().getString("approvedName." + c.id, "No confirmed second parent");
         }
-        pe.apply();
-        List<ChildDevice> imported = new ArrayList<>();
-        if (rawDevices != null && rawDevices.length() > 0) {
-            try {
-                JSONArray arr = new JSONArray(rawDevices);
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject j = arr.getJSONObject(i);
-                    ChildDevice d = new ChildDevice();
-                    d.id = j.optString("id", "child-" + UUID.randomUUID().toString());
-                    d.nickname = j.optString("name", "Child tablet");
-                    d.icon = j.optString("icon", "\uD83D\uDCFA");
-                    d.ip = j.optString("ip", "");
-                    d.inviteToken = j.optString("token", token != null ? token : "");
-                    String k = j.optString("key", "");
-                    if (k.length() > 0) {
-                        d.parentKeyBase64 = k;
-                        d.isWaitingHandshake = false;
+        new AlertDialog.Builder(host)
+            .setTitle("Choose a child")
+            .setItems(names, (dialog, index) -> manage(devices.get(index)))
+            .show();
+    }
+    private void manage(ChildDevice child) {
+        new AlertDialog.Builder(host)
+            .setTitle(child.nickname)
+            .setItems(new String[] {"Scan second parent's phone", "Revoke second parent and pending invite",
+                          "Change child settings PIN"},
+                (d, index) -> {
+                    if (index == 0) {
+                        selected = child;
+                        request = null;
+                        expires = System.currentTimeMillis() + 300000;
+                        scanNow();
+                    } else if (index == 1) {
+                        new AlertDialog.Builder(host)
+                            .setTitle("Revoke access to " + child.nickname + "?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Revoke",
+                                (a, b)
+                                    -> send(child, "revoke_parent", "",
+                                        r -> {
+                                            prefs()
+                                                .edit()
+                                                .remove("approved." + child.id)
+                                                .remove("approvedName." + child.id)
+                                                .remove("pending." + child.id)
+                                                .remove("pendingName." + child.id)
+                                                .apply();
+                                            host.toast("Access revoked on " + child.nickname);
+                                        }))
+                            .show();
                     } else {
-                        d.isWaitingHandshake = true;
+                        EditText pin = pinField("New child settings PIN");
+                        new AlertDialog.Builder(host)
+                            .setTitle("Change PIN on " + child.nickname)
+                            .setView(pin)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save",
+                                (a, b) -> {
+                                    String value = pin.getText().toString();
+                                    if (!value.matches("[0-9]{4,8}")
+                                        || value.equals(Credentials.pin(prefs()))) {
+                                        host.toast("Use 4-8 digits different from your parent PIN");
+                                        return;
+                                    }
+                                    send(child, "set_child_pin", value, r -> host.toast("Child PIN updated"));
+                                })
+                            .show();
                     }
-                    imported.add(d);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        DeviceStore.importDevicesFromInvite(host, imported);
-        host.toast("Imported " + imported.size() + " devices from "
-                + (fromName != null ? fromName : "Parent 1"));
-        host.deviceHub.showHomeScreen();
+                })
+            .show();
     }
-
-    void showSecondParentImportScreen() {
-        host.deviceHub.showHomeScreen();
+    private void send(ChildDevice child, String type, String value, CommandClient.Callback ok) {
+        new CommandClient(host).send(child.ip, ParentIdentity.decode(child.parentKeyBase64), type, value, ok,
+            err -> host.toast("No confirmation from " + child.nickname + ". Check Wi-Fi and retry."));
+    }
+    private void scanNow() {
+        scanning = true;
+        host.childSettings.startQrScanSafely();
+    }
+    boolean isScanning() {
+        return scanning;
+    }
+    void cancelScan() {
+        scanning = false;
+        selected = null;
+    }
+    private void qr(String title, String message, String data, boolean join) {
+        host.activityViews.base(title);
+        host.currentScreen = "add_parent";
+        host.root.addView(host.activityViews.tv(message, 16));
+        ImageView image = new ImageView(host);
+        image.setAdjustViewBounds(true);
+        image.setImageBitmap(host.networkTools.qrBitmap(data, 720));
+        host.root.addView(image, new LinearLayout.LayoutParams(-1, -2));
+        if (join) {
+            Button scan = host.activityViews.btn("Scan approval from primary parent");
+            scan.setOnClickListener(v -> scanNow());
+            host.root.addView(scan);
+        }
+        Button done = host.activityViews.btn(join ? "Cancel" : "Done");
+        done.setOnClickListener(v -> {
+            request = null;
+            cancelScan();
+            host.showStartOrSaved();
+        });
+        host.root.addView(done);
+    }
+    void join() {
+        if (!secondary() && (DeviceStore.count(host) > 0 || "child".equals(prefs().getString("role", "")))) {
+            host.toast("Already configured");
+            return;
+        }
+        try {
+            selected = null;
+            request = UUID.randomUUID().toString();
+            expires = System.currentTimeMillis() + 300000;
+            String pub = ParentIdentity.publicKey();
+            qr("Join family",
+                "Have the primary parent scan this code. Compare the phone ID on both screens. Valid for five minutes.\n"
+                    + ParentIdentity.id(pub).substring(0, 15),
+                "PL2:request:" + request + ":" + pub, true);
+        } catch (Exception e) {
+            host.toast("Device identity unavailable");
+        }
+    }
+    boolean scan(String data) {
+        if (!scanning)
+            return data.startsWith("PL2:");
+        scanning = false;
+        try {
+            if (System.currentTimeMillis() > expires || data.length() > 3000)
+                throw new IllegalArgumentException();
+            String[] parts = data.split(":", -1);
+            if (parts.length != 4 || !"PL2".equals(parts[0]))
+                throw new IllegalArgumentException();
+            if (selected != null && "request".equals(parts[1]) && !secondary()) {
+                ChildDevice child = selected;
+                selected = null;
+                String nonce = UUID.fromString(parts[2]).toString(), pub = parts[3],
+                       id = ParentIdentity.id(pub);
+                EditText name = host.activityViews.oneLine("Second parent's name");
+                name.setText(prefs().getString("name." + id, ""));
+                new AlertDialog.Builder(host)
+                    .setTitle("Approve access to " + child.nickname + "?")
+                    .setMessage("Check the phone ID: " + id.substring(0, 15)
+                        + "\nThe previous second parent keeps access until activation.")
+                    .setView(name)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Approve",
+                        (d, w) -> {
+                            String label = name.getText().toString().trim();
+                            if (label.isEmpty() || label.length() > 32
+                                || label.matches("(?s).*[\\p{Cntrl}|].*")) {
+                                host.toast("Enter a name of 1–32 characters");
+                                return;
+                            }
+                            EditText verify = pinField("Confirm parent PIN");
+                            new AlertDialog.Builder(host)
+                                .setTitle("Authorize " + label)
+                                .setView(verify)
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Confirm",
+                                    (a, b) -> {
+                                        if (!Credentials.pin(prefs()).equals(verify.getText().toString())) {
+                                            host.toast("Incorrect parent PIN");
+                                            return;
+                                        }
+                                        host.unlockedThisRun = true;
+                                        approve(child, nonce, pub, id, label);
+                                    })
+                                .show();
+                        })
+                    .show();
+            } else if (request != null && "grant".equals(parts[1])) {
+                JSONObject grant =
+                    new JSONObject(CryptoUtils.decryptAesGcm(ParentIdentity.unwrap(parts[2]), parts[3]));
+                if (!request.equals(grant.getString("nonce"))
+                    || !ParentIdentity.id(ParentIdentity.publicKey()).equals(grant.getString("parent")))
+                    throw new SecurityException();
+                confirm(grant);
+            } else
+                throw new IllegalArgumentException();
+        } catch (Exception e) {
+            host.toast("Invalid or expired code. Start again.");
+        }
+        return true;
+    }
+    private void approve(ChildDevice child, String nonce, String pub, String id, String name) {
+        try {
+            if (System.currentTimeMillis() > expires)
+                throw new SecurityException();
+            JSONObject grant = new JSONObject()
+                                   .put("name", name)
+                                   .put("parent", id)
+                                   .put("key", ParentIdentity.encode(ParentIdentity.randomKey()));
+            String admin = grant.toString();
+            grant.put("nonce", nonce).put("id", child.id).put("child", child.nickname).put("ip", child.ip);
+            byte[] transport = ParentIdentity.randomKey();
+            String qrData = "PL2:grant:" + ParentIdentity.wrap(pub, transport) + ":"
+                + CryptoUtils.encryptAesGcm(transport, grant.toString());
+            send(child, "invite_parent", admin, r -> {
+                prefs()
+                    .edit()
+                    .putString("pending." + child.id, id)
+                    .putString("pendingName." + child.id, name)
+                    .putString("name." + id, name)
+                    .apply();
+                qr("Approve " + name,
+                    "Scan with the second phone to activate access to " + child.nickname
+                        + ". Expires in five minutes.",
+                    qrData, false);
+            });
+        } catch (Exception e) {
+            host.toast("Cannot prepare invitation. Start again.");
+        }
+    }
+    private void confirm(JSONObject grant) throws Exception {
+        ChildDevice child = new ChildDevice();
+        child.id = grant.getString("id");
+        child.nickname = grant.getString("child");
+        child.ip = grant.getString("ip");
+        child.parentKeyBase64 = grant.getString("key");
+        child.isWaitingHandshake = false;
+        String id = grant.getString("parent"), name = grant.getString("name");
+        if (child.id.isEmpty() || !android.util.Patterns.IP_ADDRESS.matcher(child.ip).matches()
+            || ParentIdentity.decode(child.parentKeyBase64).length != 32)
+            throw new SecurityException();
+        if (DeviceStore.getDeviceById(host, child.id) == null && !DeviceStore.canAddDevice(host)) {
+            host.toast("Device limit reached");
+            return;
+        }
+        EditText input = pinField("Create a local parent PIN (4-8 digits)");
+        boolean first = !secondary();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(host)
+                                         .setTitle("Join as " + name + "?")
+                                         .setMessage("Access to " + child.nickname + " on this phone.");
+        if (!first)
+            input.setHint("Confirm local parent PIN");
+        dialog.setView(input);
+        dialog.setNegativeButton("Cancel", null)
+            .setPositiveButton("Join",
+                (d, w) -> {
+                    String pin = input.getText().toString();
+                    if (!first && !Credentials.pin(prefs()).equals(pin)) {
+                        host.toast("Incorrect parent PIN");
+                        return;
+                    }
+                    if (first && !pin.matches("[0-9]{4,8}")) {
+                        host.toast("Use 4-8 digits. Scan approval again.");
+                        return;
+                    }
+                    if (request == null || !request.equals(grant.optString("nonce"))
+                        || System.currentTimeMillis() > expires) {
+                        host.toast("Invitation expired");
+                        return;
+                    }
+                    new CommandClient(host).activate(child.ip, ParentIdentity.decode(child.parentKeyBase64),
+                        id,
+                        r
+                        -> {
+                            request = null;
+                            if (first)
+                                Credentials.savePin(prefs(), pin);
+                            prefs()
+                                .edit()
+                                .putString("localDeviceId", id)
+                                .putString("parentRole", "second_parent")
+                                .putString("role", "parent")
+                                .putString("parentName", name)
+                                .putBoolean("parentLockConfigured", true)
+                                .putBoolean("requireUnlockOnStart", true)
+                                .putBoolean("setupCompleted", true)
+                                .putString("approved." + child.id, id)
+                                .apply();
+                            DeviceStore.saveOrUpdateDevice(host, child);
+                            DeviceStore.setActiveDeviceId(host, child.id);
+                            host.unlockedThisRun = true;
+                            host.showStartOrSaved();
+                        },
+                        err -> host.toast("Activation not confirmed. Check Wi-Fi and scan approval again."));
+                })
+            .show();
     }
 }

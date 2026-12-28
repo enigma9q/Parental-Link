@@ -1,13 +1,13 @@
 package com.enigma.familylinklite.network;
-
 import com.enigma.familylinklite.core.AppConfig;
+import com.enigma.familylinklite.security.*;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 
-/** Performs the unauthenticated, code-based pairing exchange with a child device. */
+/** Pair with the displayed code and unwrap the response on this phone. */
 public final class PairingClient {
     private PairingClient() {}
 
@@ -22,8 +22,19 @@ public final class PairingClient {
                 socket.connect(new InetSocketAddress(childIp, AppConfig.COMMAND_PORT), 3500);
                 PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                writer.println("PAIR|" + pairingCode + "|" + parentDeviceId);
-                callback.onResponse(reader.readLine());
+                socket.setSoTimeout(8000);
+                writer.println(
+                    "PAIR|" + pairingCode + "|" + parentDeviceId + "|" + ParentIdentity.publicKey());
+                String response = reader.readLine();
+                if (response != null && response.startsWith("OK|")) {
+                    String[] fields = response.split("\\|", -1);
+                    byte[] key = ParentIdentity.unwrap(fields[1]);
+                    if (key.length != 32)
+                        throw new SecurityException();
+                    fields[1] = ParentIdentity.encode(key);
+                    response = String.join("|", fields);
+                }
+                callback.onResponse(response);
             } catch (Exception error) {
                 callback.onFailure(error);
             }

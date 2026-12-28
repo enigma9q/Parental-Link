@@ -1,4 +1,5 @@
 package com.enigma.familylinklite;
+import static com.enigma.familylinklite.MainActivity.*;
 
 import android.app.*;
 import android.content.*;
@@ -11,6 +12,7 @@ import android.text.*;
 import android.text.format.Formatter;
 import android.view.*;
 import android.widget.*;
+import com.enigma.familylinklite.security.*;
 import com.enigma.familylinklite.security.CryptoUtils;
 import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
@@ -23,8 +25,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class NetworkTools {
     private final MainActivity host;
@@ -49,16 +49,17 @@ final class NetworkTools {
 
     byte[] getOrCreateKey() {
         SharedPreferences p = host.getSharedPreferences("p", 0);
-        String saved = p.getString("key", null);
-        if (saved != null) {
+        String saved = Credentials.read(p, "key");
+        if (!saved.isEmpty()) {
             pairCodeEpochMs();
             return Base64.getDecoder().decode(saved);
         }
         byte[] b = new byte[32];
         new SecureRandom().nextBytes(b);
-        p.edit().putString("key", Base64.getEncoder().encodeToString(b))
-                .putLong("pairCodeEpochMs", System.currentTimeMillis())
-                .apply();
+        p.edit()
+            .putString("key", Credentials.seal("key", Base64.getEncoder().encodeToString(b)))
+            .putLong("pairCodeEpochMs", System.currentTimeMillis())
+            .apply();
         return b;
     }
 

@@ -1,9 +1,9 @@
 package com.enigma.familylinklite.storage;
-
 import android.content.Context;
 import android.content.SharedPreferences;
 import com.enigma.familylinklite.core.AppConfig;
 import com.enigma.familylinklite.devices.ChildDevice;
+import com.enigma.familylinklite.security.*;
 import java.util.Base64;
 
 public final class SavedConnection {
@@ -15,16 +15,29 @@ public final class SavedConnection {
         this.prefs = context.getSharedPreferences(AppConfig.PREFS, 0);
     }
 
-    public String role() { return prefs.getString("role", ""); }
-    public String childIp() { return prefs.getString("childIp", ""); }
-    public String parentKeyBase64() { return prefs.getString("parentKey", ""); }
-    public String parentName() { return prefs.getString("parentName", AppConfig.DEFAULT_PARENT_NAME); }
-    public String localDeviceId() { return prefs.getString("localDeviceId", ""); }
+    public String role() {
+        return prefs.getString("role", "");
+    }
+    public String childIp() {
+        return prefs.getString("childIp", "");
+    }
+    public String parentKeyBase64() {
+        return Credentials.read(prefs, "parentKey");
+    }
+    public String parentName() {
+        return prefs.getString("parentName", AppConfig.DEFAULT_PARENT_NAME);
+    }
+    public String localDeviceId() {
+        return prefs.getString("localDeviceId", "");
+    }
 
     public boolean hasParentConnection() {
-        if (!"parent".equals(role())) return false;
-        if (DeviceStore.count(context) > 0) return true;
-        return childIp().length() > 0 && parentKeyBase64().length() > 0 && !prefs.getBoolean("childDeviceRemoved", false);
+        if (!"parent".equals(role()))
+            return false;
+        if (DeviceStore.count(context) > 0)
+            return true;
+        return childIp().length() > 0 && parentKeyBase64().length() > 0
+            && !prefs.getBoolean("childDeviceRemoved", false);
     }
 
     public byte[] parentKeyBytesOrNull() {
@@ -42,11 +55,11 @@ public final class SavedConnection {
 
     public void saveParentConnection(String ip, String parentKeyBase64) {
         prefs.edit()
-                .putString("role", "parent")
-                .putString("childIp", ip)
-                .putString("parentKey", parentKeyBase64)
-                .putBoolean("childDeviceRemoved", false)
-                .apply();
+            .putString("role", "parent")
+            .putString("childIp", ip)
+            .putString("parentKey", Credentials.seal("parentKey", parentKeyBase64))
+            .putBoolean("childDeviceRemoved", false)
+            .apply();
         ChildDevice d = DeviceStore.getActiveDevice(context);
         if (d == null) {
             d = new ChildDevice();
@@ -73,21 +86,21 @@ public final class SavedConnection {
             DeviceStore.removeDevice(context, active.id);
         }
         prefs.edit()
-                .remove("childIp")
-                .remove("parentKey")
-                .remove("childNickname")
-                .remove("childIcon")
-                .remove("remoteVersion")
-                .remove("remoteProtocol")
-                .remove("remotePermissions")
-                .remove("lastStatusMs")
-                .remove("pairingMismatch")
-                .remove("pairingMismatchMessage")
-                .remove("childUnlockRequestPending")
-                .remove("lastParentChat")
-                .remove("lastQuickChildStatus")
-                .putBoolean("childDeviceRemoved", true)
-                .apply();
+            .remove("childIp")
+            .remove("parentKey")
+            .remove("childNickname")
+            .remove("childIcon")
+            .remove("remoteVersion")
+            .remove("remoteProtocol")
+            .remove("remotePermissions")
+            .remove("lastStatusMs")
+            .remove("pairingMismatch")
+            .remove("pairingMismatchMessage")
+            .remove("childUnlockRequestPending")
+            .remove("lastParentChat")
+            .remove("lastQuickChildStatus")
+            .putBoolean("childDeviceRemoved", true)
+            .apply();
     }
 
     public String registeredSecondParentFingerprint() {
@@ -104,18 +117,17 @@ public final class SavedConnection {
 
     public void saveRegisteredSecondParent(String fingerprint, String name) {
         prefs.edit()
-                .putString("registeredSecondParentFingerprint", fingerprint != null ? fingerprint : "")
-                .putString("registeredSecondParentName", name != null && name.length() > 0 ? name : "2nd Parent")
-                .putLong("secondParentRegisteredAt", System.currentTimeMillis())
-                .apply();
+            .putString("registeredSecondParentFingerprint", fingerprint != null ? fingerprint : "")
+            .putString("registeredSecondParentName", name != null && name.length() > 0 ? name : "2nd Parent")
+            .putLong("secondParentRegisteredAt", System.currentTimeMillis())
+            .apply();
     }
 
     public void clearRegisteredSecondParent() {
         prefs.edit()
-                .remove("registeredSecondParentFingerprint")
-                .remove("registeredSecondParentName")
-                .remove("secondParentRegisteredAt")
-                .apply();
+            .remove("registeredSecondParentFingerprint")
+            .remove("registeredSecondParentName")
+            .remove("secondParentRegisteredAt")
+            .apply();
     }
 }
-

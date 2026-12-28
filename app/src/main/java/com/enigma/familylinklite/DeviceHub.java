@@ -1,5 +1,7 @@
 package com.enigma.familylinklite;
 
+import static com.enigma.familylinklite.MainActivity.*;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -24,8 +26,6 @@ import java.util.concurrent.atomic.*;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.*;
-
-import static com.enigma.familylinklite.MainActivity.*;
 
 final class DeviceHub {
     private final MainActivity host;
@@ -54,11 +54,11 @@ final class DeviceHub {
             LinearLayout rogueCard = new LinearLayout(host);
             rogueCard.setOrientation(LinearLayout.VERTICAL);
             rogueCard.setPadding(UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14),
-                    UiFactory.dp(host, 12));
+                UiFactory.dp(host, 12));
             rogueCard.setBackground(
-                    UiFactory.actionShape(host, Color.argb(45, 239, 68, 68), 14, Color.rgb(239, 68, 68)));
+                UiFactory.actionShape(host, Color.argb(45, 239, 68, 68), 14, Color.rgb(239, 68, 68)));
             LinearLayout.LayoutParams rclp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rclp.setMargins(0, 0, 0, UiFactory.dp(host, 12));
             rogueCard.setLayoutParams(rclp);
 
@@ -68,9 +68,9 @@ final class DeviceHub {
             rogueCard.addView(rTitle);
 
             String desc = "Device '" + rogueDev.nickname
-                    + "' reported commands executed by an unregistered parent fingerprint: "
-                    + rogueDev.rogueParentFingerprint
-                    + ".\n\nTo secure your family network, this child device must be re-instated (removed and re-paired) to issue fresh security keys.";
+                + "' reported commands executed by an unregistered parent fingerprint: "
+                + rogueDev.rogueParentFingerprint
+                + ".\n\nTo secure your family network, this child device must be re-instated (removed and re-paired) to issue fresh security keys.";
             TextView rDesc = UiFactory.mutedText(host, desc, 13);
             rDesc.setTextColor(UiFactory.textColor(host));
             rDesc.setPadding(0, UiFactory.dp(host, 4), 0, UiFactory.dp(host, 8));
@@ -78,10 +78,10 @@ final class DeviceHub {
 
             Button removeFix = UiFactory.primaryButton(host, "🗑️ Re-instate Device (Remove & Re-pair)");
             removeFix.setBackground(
-                    UiFactory.actionShape(host, Color.rgb(220, 38, 38), 10, Color.rgb(220, 38, 38)));
+                UiFactory.actionShape(host, Color.rgb(220, 38, 38), 10, Color.rgb(220, 38, 38)));
             final ChildDevice targetRogue = rogueDev;
             removeFix.setOnClickListener(
-                    v -> host.deviceSettings.confirmRemoveDeviceDirect(targetRogue.nickname));
+                v -> host.deviceSettings.confirmRemoveDeviceDirect(targetRogue.nickname));
             rogueCard.addView(removeFix);
 
             host.root.addView(rogueCard);
@@ -91,7 +91,7 @@ final class DeviceHub {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(
-                UiFactory.dp(host, 4), UiFactory.dp(host, 4), UiFactory.dp(host, 4), UiFactory.dp(host, 8));
+            UiFactory.dp(host, 4), UiFactory.dp(host, 4), UiFactory.dp(host, 4), UiFactory.dp(host, 8));
 
         TextView titleTv = host.activityViews.tv("Supervised Devices (" + devices.size() + "/10)", 17);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
@@ -109,15 +109,15 @@ final class DeviceHub {
             }, 1200);
         });
         topBar.addView(syncBtn,
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36)));
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36)));
 
         if (DeviceStore.canAddDevice(host)) {
             Button addBtn = UiFactory.primaryButton(host, "+ Pair");
             addBtn.setTextSize(12);
             addBtn.setPadding(UiFactory.dp(host, 10), 0, UiFactory.dp(host, 10), 0);
             addBtn.setOnClickListener(v -> host.childPairing.showParentConnection(""));
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36));
+            LinearLayout.LayoutParams alp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36));
             alp.setMargins(UiFactory.dp(host, 6), 0, 0, 0);
             topBar.addView(addBtn, alp);
         }
@@ -129,16 +129,16 @@ final class DeviceHub {
             alertCard.setOrientation(LinearLayout.HORIZONTAL);
             alertCard.setGravity(Gravity.CENTER_VERTICAL);
             alertCard.setPadding(UiFactory.dp(host, 12), UiFactory.dp(host, 10), UiFactory.dp(host, 12),
-                    UiFactory.dp(host, 10));
+                UiFactory.dp(host, 10));
             alertCard.setBackground(
-                    UiFactory.actionShape(host, Color.argb(30, 234, 179, 8), 12, Color.rgb(234, 179, 8)));
+                UiFactory.actionShape(host, Color.argb(30, 234, 179, 8), 12, Color.rgb(234, 179, 8)));
             LinearLayout.LayoutParams aclp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             aclp.setMargins(0, 0, 0, UiFactory.dp(host, 10));
             alertCard.setLayoutParams(aclp);
             TextView alertTv = host.activityViews.tv("\uD83D\uDFE1 2nd Parent Setup: " + waiting
-                            + " device(s) waiting for automatic handshake on local Wi-Fi.",
-                    13);
+                    + " device(s) waiting for automatic handshake on local Wi-Fi.",
+                13);
             alertTv.setTextColor(Color.rgb(180, 120, 0));
             alertCard.addView(alertTv);
             host.root.addView(alertCard);
@@ -146,7 +146,7 @@ final class DeviceHub {
 
         if (devices.isEmpty()) {
             TextView empty = UiFactory.mutedText(host,
-                    "No child devices paired yet.\nTap '+ Pair' to connect your first tablet or phone.", 14);
+                "No child devices paired yet.\nTap '+ Pair' to connect your first tablet or phone.", 14);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, UiFactory.dp(host, 40), 0, UiFactory.dp(host, 40));
             host.root.addView(empty);
@@ -168,23 +168,21 @@ final class DeviceHub {
         List<ChildDevice> list = DeviceStore.getAllDevices(host);
         for (ChildDevice d : list) {
             if (d != null && d.ip != null && d.ip.length() > 0 && d.parentKeyBase64 != null
-                    && d.parentKeyBase64.length() > 0) {
+                && d.parentKeyBase64.length() > 0) {
                 try {
                     byte[] devKey = Base64.getDecoder().decode(d.parentKeyBase64);
                     new CommandClient(host).send(d.ip, devKey, "usage", "today",
-                            resp
-                            -> {
-                                DeviceStore.updateFromUsageResponse(host, d.id, resp);
-                                ChildDevice updated = DeviceStore.getDeviceById(host, d.id);
-                                if (updated != null && updated.hasRogueParentDetected) {
-                                    host.runOnUiThread(
-                                            ()
-                                                    -> host.dashboardSync.showRogueParentNotification(
-                                                            updated.nickname,
-                                                            updated.rogueParentFingerprint));
-                                }
-                            },
-                            err -> {});
+                        resp
+                        -> {
+                            DeviceStore.updateFromUsageResponse(host, d.id, resp);
+                            ChildDevice updated = DeviceStore.getDeviceById(host, d.id);
+                            if (updated != null && updated.hasRogueParentDetected) {
+                                host.runOnUiThread(()
+                                                       -> host.dashboardSync.showRogueParentNotification(
+                                                           updated.nickname, updated.rogueParentFingerprint));
+                            }
+                        },
+                        err -> {});
                 } catch (Exception ignored) {
                 }
             }
@@ -194,11 +192,11 @@ final class DeviceHub {
     View buildDeviceHubCard(ChildDevice d) {
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14),
-                UiFactory.dp(host, 12));
+        card.setPadding(
+            UiFactory.dp(host, 14), UiFactory.dp(host, 12), UiFactory.dp(host, 14), UiFactory.dp(host, 12));
         card.setBackground(UiFactory.actionShape(host, UiFactory.panel(host), 16, UiFactory.border(host)));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.setMargins(0, 0, 0, UiFactory.dp(host, 12));
         card.setLayoutParams(clp);
 
@@ -214,27 +212,26 @@ final class DeviceHub {
         iv.setPadding(0, 0, 0, 0);
         iv.setBackground(UiFactory.actionShape(host, UiFactory.panel2(host), 14, UiFactory.border(host)));
         FrameLayout.LayoutParams ivLp =
-                new FrameLayout.LayoutParams(UiFactory.dp(host, 56), UiFactory.dp(host, 56));
+            new FrameLayout.LayoutParams(UiFactory.dp(host, 56), UiFactory.dp(host, 56));
         avatarFrame.addView(iv, ivLp);
 
         long now = System.currentTimeMillis();
         boolean waiting = d.isWaitingFirstConnect();
         boolean online = !waiting && d.lastStatusMs > 0 && now - d.lastStatusMs < 10L * 60L * 1000L;
         int statusColor = waiting
-                ? Color.rgb(234, 179, 8)
-                : (online ? UiFactory.green()
-                          : (d.pairingMismatch ? UiFactory.red() : Color.rgb(150, 160, 175)));
+            ? Color.rgb(234, 179, 8)
+            : (online ? UiFactory.green() : (d.pairingMismatch ? UiFactory.red() : Color.rgb(150, 160, 175)));
 
         TextView dot = new TextView(host);
         dot.setBackground(UiFactory.rounded(host, statusColor, 99));
         FrameLayout.LayoutParams dotLp =
-                new FrameLayout.LayoutParams(UiFactory.dp(host, 12), UiFactory.dp(host, 12));
+            new FrameLayout.LayoutParams(UiFactory.dp(host, 12), UiFactory.dp(host, 12));
         dotLp.gravity = Gravity.BOTTOM | Gravity.RIGHT;
         dotLp.setMargins(0, 0, UiFactory.dp(host, 2), UiFactory.dp(host, 2));
         avatarFrame.addView(dot, dotLp);
 
         LinearLayout.LayoutParams aflp =
-                new LinearLayout.LayoutParams(UiFactory.dp(host, 58), UiFactory.dp(host, 58));
+            new LinearLayout.LayoutParams(UiFactory.dp(host, 58), UiFactory.dp(host, 58));
         aflp.setMargins(0, 0, UiFactory.dp(host, 12), 0);
         topRow.addView(avatarFrame, aflp);
 
@@ -249,11 +246,10 @@ final class DeviceHub {
         nameRow.addView(nameTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         String timeStr = waiting
-                ? "Waiting for connection"
-                : (d.lastStatusMs > 0
-                                  ? host.parentDashboard.elapsedMinutesText((now - d.lastStatusMs) / 60000)
-                                          + " ago"
-                                  : "offline");
+            ? "Waiting for connection"
+            : (d.lastStatusMs > 0
+                      ? host.parentDashboard.elapsedMinutesText((now - d.lastStatusMs) / 60000) + " ago"
+                      : "offline");
         TextView timeTv = UiFactory.mutedText(host, timeStr, 12);
         nameRow.addView(timeTv);
         nameCol.addView(nameRow);
@@ -264,7 +260,7 @@ final class DeviceHub {
             wTv.setPadding(0, UiFactory.dp(host, 3), 0, 0);
             nameCol.addView(wTv);
         } else if (d.lastUnlockRequestAt > 0 && d.lastUnlockRequestReason != null
-                && d.lastUnlockRequestReason.length() > 0) {
+            && d.lastUnlockRequestReason.length() > 0) {
             TextView reqTv = host.activityViews.tv("\u26A0\uFE0F Asked: " + d.lastUnlockRequestReason, 13);
             reqTv.setTextColor(Color.rgb(220, 38, 38));
             reqTv.setTypeface(Typeface.DEFAULT_BOLD);
@@ -278,9 +274,9 @@ final class DeviceHub {
             nameCol.addView(chatTv);
         } else {
             String appText =
-                    d.currentApp != null && d.currentApp.length() > 0 && !"Unavailable".equals(d.currentApp)
-                    ? d.currentApp
-                    : "Idle";
+                d.currentApp != null && d.currentApp.length() > 0 && !"Unavailable".equals(d.currentApp)
+                ? d.currentApp
+                : "Idle";
             TextView appTv = UiFactory.mutedText(host, "\uD83D\uDCF1 " + appText, 13);
             appTv.setMaxLines(1);
             appTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -291,7 +287,7 @@ final class DeviceHub {
 
         // Unlock Request Action Buttons (if pending)
         if (!waiting && d.lastUnlockRequestAt > 0 && d.lastUnlockRequestReason != null
-                && d.lastUnlockRequestReason.length() > 0) {
+            && d.lastUnlockRequestReason.length() > 0) {
             LinearLayout reqBox = new LinearLayout(host);
             reqBox.setOrientation(LinearLayout.HORIZONTAL);
             reqBox.setPadding(0, UiFactory.dp(host, 8), 0, 0);
@@ -335,9 +331,9 @@ final class DeviceHub {
             stats.append("\u23F3 ").append(d.todayMinutes).append("m active today");
             if (d.battery >= 0) {
                 stats.append(" \u2022 ")
-                        .append(d.isCharging ? "\uD83D\uDD0C " : "\uD83D\uDD0B ")
-                        .append(d.battery)
-                        .append("%");
+                    .append(d.isCharging ? "\uD83D\uDD0C " : "\uD83D\uDD0B ")
+                    .append(d.battery)
+                    .append("%");
             }
             if (d.wifiBars >= 0) {
                 stats.append(" \u2022 \uD83D\uDCF6 Wi-Fi");
@@ -395,40 +391,42 @@ final class DeviceHub {
 
     void showDeviceHubOptionsDialog(ChildDevice d) {
         String[] options = {"\uD83D\uDCCA Open Dashboard", "\uD83D\uDCAC Open Chat",
-                "\u270F\uFE0F Edit Device Name & Icon", "\uD83D\uDD11 Emergency Offline Unlock Code",
-                "\uD83D\uDDD1\uFE0F Remove Device"};
+            "\u270F\uFE0F Edit Device Name & Icon", "\uD83D\uDD11 Emergency Offline Unlock Code",
+            "\uD83D\uDDD1\uFE0F Remove Device"};
         new AlertDialog.Builder(host)
-                .setTitle(deviceIconEmoji(d.icon) + " " + d.nickname)
-                .setItems(options,
-                        (dialog, which) -> {
-                            DeviceStore.setActiveDeviceId(host, d.id);
-                            host.dashboardSync.loadLatestSavedChild();
-                            if (which == 0) {
-                                host.parentDashboard.showJavaDashboardPrototype();
-                            } else if (which == 1) {
-                                host.parentChat.showQuickChatScreen();
-                            } else if (which == 2) {
-                                host.deviceSettings.askDeviceDetails(false);
-                            } else if (which == 3) {
-                                showEmergencyOfflineCodeDialog(d);
-                            } else if (which == 4) {
-                                host.deviceSettings.confirmRemoveDeviceDirect(d.nickname);
-                            }
-                        })
-                .show();
+            .setTitle(deviceIconEmoji(d.icon) + " " + d.nickname)
+            .setItems(options,
+                (dialog, which) -> {
+                    DeviceStore.setActiveDeviceId(host, d.id);
+                    host.dashboardSync.loadLatestSavedChild();
+                    if (which == 0) {
+                        host.parentDashboard.showJavaDashboardPrototype();
+                    } else if (which == 1) {
+                        host.parentChat.showQuickChatScreen();
+                    } else if (which == 2) {
+                        host.deviceSettings.askDeviceDetails(false);
+                    } else if (which == 3) {
+                        showEmergencyOfflineCodeDialog(d);
+                    } else if (which == 4) {
+                        host.deviceSettings.confirmRemoveDeviceDirect(d.nickname);
+                    }
+                })
+            .show();
     }
 
     void showEmergencyOfflineCodeDialog(ChildDevice d) {
-        String pass = host.getSharedPreferences("p", 0).getString(
-                "parentPassword", host.getSharedPreferences("p", 0).getString("masterPassword", ""));
-        String code = ChildServerService.calculateDailyOfflineChallenge(d != null ? d.id : "", pass);
+        if (host.parentEnrollment.secondary() || d == null) {
+            host.toast("Only the primary parent has emergency codes");
+            return;
+        }
+        String code = ChildServerService.offlineCode(d.parentKeyBase64);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(UiFactory.dp(host, 18), UiFactory.dp(host, 12), UiFactory.dp(host, 18),
-                UiFactory.dp(host, 12));
+        box.setPadding(
+            UiFactory.dp(host, 18), UiFactory.dp(host, 12), UiFactory.dp(host, 18), UiFactory.dp(host, 12));
 
         TextView title = host.activityViews.tv(
-                "Today's Offline Emergency Code for " + (d != null ? d.nickname : "Child") + ":", 14);
+            "Today's Offline Emergency Code for " + (d != null ? d.nickname : "Child") + ":", 14);
         box.addView(title);
 
         TextView codeTv = host.activityViews.tv(code, 34);
@@ -439,15 +437,15 @@ final class DeviceHub {
         box.addView(codeTv);
 
         TextView desc = UiFactory.mutedText(host,
-                "If this tablet has no Wi-Fi or cannot reach your phone, enter this 6-digit code on the tablet's Parent Unlock prompt to immediately end timeouts and unlock.",
-                13);
+            "If this tablet has no Wi-Fi or cannot reach your phone, enter this 6-digit code on the tablet's Parent Unlock prompt to immediately end timeouts and unlock.",
+            13);
         box.addView(desc);
 
         new AlertDialog.Builder(host)
-                .setTitle("\uD83D\uDD11 Emergency Offline Code")
-                .setView(box)
-                .setPositiveButton("OK", null)
-                .show();
+            .setTitle("\uD83D\uDD11 Emergency Offline Code")
+            .setView(box)
+            .setPositiveButton("OK", null)
+            .show();
     }
 
     void showDevicesScreen() {
@@ -458,17 +456,17 @@ final class DeviceHub {
         if ("child".equals(role)) {
             host.root.addView(host.menuScreens.sectionLabel(host.activityViews.tr(R.string.parents)));
             host.root.addView(deviceListRow("\uD83D\uDC64", p.getString("parentName", "Parent Control"),
-                    "Trusted parent", 0, null, null));
+                "Trusted parent", 0, null, null));
             host.root.addView(host.menuScreens.menuDivider());
             host.root.addView(UiFactory.mutedText(host,
-                    "Only paired parents are shown here. Child devices are managed from the parent app.",
-                    13));
+                "Only paired parents are shown here. Child devices are managed from the parent app.", 13));
             return;
         }
 
         host.root.addView(host.menuScreens.sectionLabel(host.activityViews.tr(R.string.parents)));
-        host.root.addView(deviceListRow("\uD83D\uDC64", p.getString("parentName", "Parent Control"),
-                "This parent device", 0, host.activityViews.tr(R.string.add_parent),
+        host.root.addView(
+            deviceListRow("\uD83D\uDC64", p.getString("parentName", "Parent Control"), "This parent device",
+                0, host.parentEnrollment.secondary() ? "Join another child" : "Manage parent",
                 v -> host.parentEnrollment.showAddParentScaffold()));
         host.root.addView(host.menuScreens.menuDivider());
 
@@ -487,14 +485,14 @@ final class DeviceHub {
                 int dotColor = d.pairingMismatch ? UiFactory.red()
                                                  : (online ? UiFactory.green() : Color.rgb(150, 160, 175));
                 String sub = (isActive ? "(Active) " : "") + (d.ip.length() > 0 ? d.ip : "no IP") + " \u2022 "
-                        + d.todayMinutes + "m today" + (d.battery >= 0 ? " \u2022 " + d.battery + "%" : "");
+                    + d.todayMinutes + "m today" + (d.battery >= 0 ? " \u2022 " + d.battery + "%" : "");
 
                 LinearLayout row = deviceListRow(deviceIconEmoji(d.icon),
-                        d.nickname + (isActive ? " \u2713" : ""), sub, dotColor, "Edit", v -> {
-                            DeviceStore.setActiveDeviceId(host, d.id);
-                            host.dashboardSync.loadLatestSavedChild();
-                            host.deviceSettings.askDeviceDetails(false);
-                        });
+                    d.nickname + (isActive ? " \u2713" : ""), sub, dotColor, "Edit", v -> {
+                        DeviceStore.setActiveDeviceId(host, d.id);
+                        host.dashboardSync.loadLatestSavedChild();
+                        host.deviceSettings.askDeviceDetails(false);
+                    });
                 row.setOnClickListener(v -> {
                     DeviceStore.setActiveDeviceId(host, d.id);
                     host.dashboardSync.loadLatestSavedChild();
@@ -507,7 +505,7 @@ final class DeviceHub {
 
         if (DeviceStore.canAddDevice(host)) {
             host.root.addView(deviceActionRow("ic_proto_plus", host.activityViews.tr(R.string.add_device),
-                    "Pair another child device (up to 10)", v -> host.childPairing.showParentConnection("")));
+                "Pair another child device (up to 10)", v -> host.childPairing.showParentConnection("")));
         } else {
             host.root.addView(UiFactory.mutedText(host, "Maximum 10 devices paired.", 12));
         }
@@ -515,23 +513,23 @@ final class DeviceHub {
         if (devices.size() > 1) {
             host.root.addView(host.menuScreens.menuDivider());
             host.root.addView(deviceActionRow("ic_menu_device", "Open Device Hub",
-                    "View device list in chat overview layout", v -> showDeviceHubScreen()));
+                "View device list in chat overview layout", v -> showDeviceHubScreen()));
         }
     }
 
-    LinearLayout deviceListRow(String icon, String title, String sub, int statusColor, String action,
-            View.OnClickListener click) {
+    LinearLayout deviceListRow(
+        String icon, String title, String sub, int statusColor, String action, View.OnClickListener click) {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(
-                UiFactory.dp(host, 8), UiFactory.dp(host, 6), UiFactory.dp(host, 8), UiFactory.dp(host, 6));
+            UiFactory.dp(host, 8), UiFactory.dp(host, 6), UiFactory.dp(host, 8), UiFactory.dp(host, 6));
         TextView iv = host.activityViews.tv(deviceIconEmoji(icon), 22);
         iv.setGravity(Gravity.CENTER);
         iv.setIncludeFontPadding(false);
         iv.setBackground(UiFactory.actionShape(host, UiFactory.panel(host), 12, UiFactory.border(host)));
         LinearLayout.LayoutParams ilp =
-                new LinearLayout.LayoutParams(UiFactory.dp(host, 42), UiFactory.dp(host, 42));
+            new LinearLayout.LayoutParams(UiFactory.dp(host, 42), UiFactory.dp(host, 42));
         ilp.setMargins(0, 0, UiFactory.dp(host, 10), 0);
         row.addView(iv, ilp);
         LinearLayout bodyBox = new LinearLayout(host);
@@ -549,17 +547,17 @@ final class DeviceHub {
             TextView dot = host.activityViews.tv("", 1);
             dot.setBackground(UiFactory.rounded(host, statusColor, 99));
             LinearLayout.LayoutParams dlp =
-                    new LinearLayout.LayoutParams(UiFactory.dp(host, 10), UiFactory.dp(host, 10));
+                new LinearLayout.LayoutParams(UiFactory.dp(host, 10), UiFactory.dp(host, 10));
             dlp.setMargins(UiFactory.dp(host, 6), 0, UiFactory.dp(host, 6), 0);
             row.addView(dot, dlp);
         }
         if (action != null) {
             Button b = host.deviceSettings.iconTextButton(
-                    "Edit".equalsIgnoreCase(action) ? "ic_proto_edit" : "ic_proto_plus", action);
+                "Edit".equalsIgnoreCase(action) ? "ic_proto_edit" : "ic_proto_plus", action);
             b.setTextSize(12);
             b.setPadding(UiFactory.dp(host, 8), 0, UiFactory.dp(host, 8), 0);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36));
+            LinearLayout.LayoutParams blp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiFactory.dp(host, 36));
             blp.setMargins(UiFactory.dp(host, 6), 0, 0, 0);
             row.addView(b, blp);
             b.setOnClickListener(click);
@@ -572,7 +570,7 @@ final class DeviceHub {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(
-                UiFactory.dp(host, 8), UiFactory.dp(host, 6), UiFactory.dp(host, 8), UiFactory.dp(host, 6));
+            UiFactory.dp(host, 8), UiFactory.dp(host, 6), UiFactory.dp(host, 8), UiFactory.dp(host, 6));
         ImageView iv = new ImageView(host);
         int res = host.getResources().getIdentifier(icon, "drawable", host.getPackageName());
         iv.setImageResource(res != 0 ? res : R.drawable.ic_proto_question);
