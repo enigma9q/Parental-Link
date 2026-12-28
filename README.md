@@ -33,16 +33,12 @@ Parental-Link is a local Wi-Fi Android supervision app for parent and child devi
 - Dynamic screen time limits and device policy management.
 - Anti-tamper device administrator and accessibility service protections.
 
-## Release Flow
+## Android beta builds
 
-Releases are produced from version tags such as:
+Each main push builds from source, runs release unit tests and uploads a signed APK with a SHA-256 checksum under Actions. Pull requests and refactor branches only compile and test.
 
-```text
-v1.0.6
-```
+To release, increase both versionName (X.Y.Z) and versionCode in app/build.gradle in one push to main. The app reads BuildConfig.VERSION_NAME. After verification, GitHub creates the version tag and publishes the APK and checksum. To retry from main use Actions → Android beta → Run workflow → Publish. Existing releases are never replaced.
 
-When a version tag is pushed, GitHub Actions builds the release APK and publishes it to the matching GitHub release.
+The new beta signing identity requires a clean installation over builds signed with the retired test key. Uninstalling clears local settings and pairings. Debug builds use the standard local debug key.
 
-## Notes Before Final Release
-
-See `BACKLOG.md` before treating this app as final. The signing key is currently the tracked test key so current test devices can receive direct updates; rotate to private keystore before public distribution.
+The signing job reads ANDROID_BETA_PKCS8_BASE64 from Actions secrets and checks the public key fingerprint. Keep the certificate fields fixed. Losing the secret without a backup requires another clean install. Never commit signing material.
